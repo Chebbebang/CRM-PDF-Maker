@@ -1,0 +1,49 @@
+# CRM PDF Maker
+
+Generate A4 landscape PDF property listings from Bitrix24 data using Puppeteer (server-side, no browser print dialog).
+
+## Quick Start
+
+```bash
+npm install
+npm start        # node server.js
+npm run dev      # nodemon server.js (auto-restart)
+```
+
+Server runs on port configured in `.env`.
+
+## Setup
+
+Create `.env`:
+
+```
+API_URL_ENDPOINT="https://your-domain.bitrix24.com/rest/USER_ID/WEBHOOK/"
+PORT=3007
+```
+
+## Routes
+
+| Route | Description |
+|---|---|
+| `GET /` | Property listing with filters, pagination |
+| `GET /property/:id` | Detail page with inline editing + Save as PDF |
+| `GET /api/listings` | JSON of all Bitrix24 items (paginated) |
+| `GET /api/pdf/:id` | Returns A4 landscape PDF via Puppeteer |
+| `GET /api/config` | Returns Bitrix24 domain |
+
+## Detail Page
+
+- Click **Edit** to toggle inline editing (title, bedroom/bathroom/size numbers, price, features list, image upload)
+- Click **Save as PDF** to generate and download the PDF via Puppeteer
+
+## Docker
+
+```bash
+docker compose up -d
+```
+
+## Tech
+
+- Express 5 + Puppeteer
+- Bitrix24 REST API (`crm.item.list`, `crm.item.get`)
+- React 18 via CDN (frontend listing page)
