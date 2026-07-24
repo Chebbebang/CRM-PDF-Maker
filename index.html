@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Property Inventory - K Estates</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    min-height: 100vh;
+    background: #f5f5f5;
+    padding: 40px 20px;
+  }
+  .header {
+    max-width: 1400px;
+    margin: 0 auto 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .header h1 {
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .header .count {
+    font-size: 13px;
+    color: #888;
+  }
+  .table-wrap {
+    max-width: 1400px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 20px rgba(0,0,0,0.1);
+    overflow: hidden;
+  }
+  .table-scroll {
+    overflow-x: auto;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  thead { position: sticky; top: 0; z-index: 1; }
+  th {
+    background: #1a1a2e;
+    color: #fff;
+    padding: 12px 14px;
+    text-align: left;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #eee;
+  }
+  tr:hover td { background: #f0f4f8; }
+  .pdf-btn {
+    padding: 6px 14px;
+    background: #c0392b;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .pdf-btn:hover { background: #e74c3c; }
+  .badge-sale {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #e8f5e9;
+    color: #2e7d32;
+  }
+  .badge-rent {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #e3f2fd;
+    color: #1565c0;
+  }
+  .name-cell {
+    font-weight: 500;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .loading {
+    text-align: center;
+    padding: 60px 20px;
+    color: #888;
+    font-size: 14px;
+  }
+  .spinner {
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    border: 3px solid #ddd;
+    border-top-color: #1a1a2e;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    margin-bottom: 12px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .filters {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px;
+    background: #fafafa;
+    border-bottom: 1px solid #eee;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .filters label { font-size: 12px; font-weight: 600; color: #555; }
+  .filters select {
+    padding: 5px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 12px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .filters input {
+    padding: 5px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 14px;
+    border-top: 1px solid #eee;
+    flex-wrap: wrap;
+  }
+  .pagination button {
+    width: auto;
+    padding: 6px 12px;
+    font-size: 13px;
+    background: #1a1a2e;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .pagination button:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .pagination .page-num {
+    width: auto;
+    min-width: 34px;
+    padding: 6px 8px;
+    font-size: 12px;
+    background: #eee;
+    color: #333;
+  }
+  .pagination .page-num.active {
+    background: #1a1a2e;
+    color: #fff;
+  }
+  .pagination .page-num:hover:not(.active) {
+    background: #ddd;
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import { createElement as h, useState, useEffect, useMemo } from 'https://esm.sh/react@18';
+import { createRoot } from 'https://esm.sh/react-dom@18/client';
+
+const PER_PAGE = 50;
+
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function App() {
+  const [allItems, setAllItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saleRent, setSaleRent] = useState('all');
+  const [propType, setPropType] = useState('all');
+  const [person, setPerson] = useState('all');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    fetch('/api/listings')
+      .then(r => r.json())
+      .then(data => {
+        setAllItems(data.listings || []);
+        setLoading(false);
+      })
+      .catch(() => {
+        setAllItems([]);
+        setLoading(false);
+      });
+  }, []);
+
+  const types = useMemo(() => [...new Set(allItems.map(i => i.propertyType).filter(Boolean))].sort(), [allItems]);
+  const persons = useMemo(() => [...new Set(allItems.map(i => i.assignedToName).filter(Boolean))].sort(), [allItems]);
+
+  const filtered = useMemo(() => {
+    let r = allItems;
+    if (saleRent !== 'all') r = r.filter(i => i.saleOrRent === saleRent);
+    if (propType !== 'all') r = r.filter(i => i.propertyType === propType);
+    if (person !== 'all') r = r.filter(i => i.assignedToName === person);
+    if (search) {
+      const s = search.toLowerCase();
+      r = r.filter(i =>
+        i.title.toLowerCase().includes(s) ||
+        i.clientName.toLowerCase().includes(s) ||
+        i.clientPhone.includes(s)
+      );
+    }
+    return r;
+  }, [allItems, saleRent, propType, person, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const pageItems = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
+
+  const pageList = useMemo(() => {
+    if (totalPages <= 6) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const rs = Math.max(2, safePage - 2);
+    const re = Math.min(totalPages - 1, safePage + 2);
+    const p = [1];
+    if (rs > 2) p.push('...');
+    for (let i = rs; i <= re; i++) p.push(i);
+    if (re < totalPages - 1) p.push('...');
+    p.push(totalPages);
+    return p;
+  }, [totalPages, safePage]);
+
+  const changeFilter = (setter) => (e) => {
+    setter(e.target.value);
+    setPage(1);
+  };
+
+  const clearFilters = () => {
+    setSaleRent('all');
+    setPropType('all');
+    setPerson('all');
+    setSearch('');
+    setPage(1);
+  };
+
+  const tutorialBtn = h('a', {
+    href: 'https://scribehow.com/embed-preview/How_to_Generate_and_Edit_PDF_Listings__l9dMKnUWTzKnDa7PDG06bw?as=video&size=flexible&voice=shimmer&scaleMode=contain',
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    style: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      padding: '8px 16px',
+      background: '#1a1a2e',
+      color: '#fff',
+      textDecoration: 'none',
+      borderRadius: '6px',
+      fontSize: '13px',
+      fontWeight: 500,
+      cursor: 'pointer',
+      marginLeft: '12px',
+    },
+  }, '\u25B6 How to Use');
+
+  const renderTbody = () => {
+    if (loading) {
+      return h('tr', null,
+        h('td', { colSpan: 8, className: 'loading' },
+          h('div', { className: 'spinner' }),
+          h('br'),
+          'Loading listings...',
+        ),
+      );
+    }
+    if (pageItems.length === 0) {
+      return h('tr', null,
+        h('td', { colSpan: 8, className: 'loading' }, 'No items match the current filters.'),
+      );
+    }
+    return pageItems.map((item, i) => {
+      const badgeClass = item.saleOrRent === 'Rent' ? 'badge-rent' : 'badge-sale';
+      return h('tr', { key: item.id },
+        h('td', { style: { color: '#888', fontSize: '12px', width: '32px' } }, (safePage - 1) * PER_PAGE + i + 1),
+        h('td', { className: 'name-cell', title: item.title }, esc(item.title)),
+        h('td', null, esc(item.clientName)),
+        h('td', null, esc(item.clientPhone)),
+        h('td', null, esc(item.propertyType)),
+        h('td', null,
+          h('span', { className: badgeClass }, esc(item.saleOrRent)),
+        ),
+        h('td', null, esc(item.assignedToName)),
+        h('td', null,
+          h('button', {
+            className: 'pdf-btn',
+            onClick: () => window.open('/property/' + item.id, '_blank'),
+          }, 'PDF'),
+        ),
+      );
+    });
+  };
+
+  return h('div', null,
+    h('div', { className: 'header' },
+      h('h1', null, 'CRM Property Inventory'),
+      tutorialBtn,
+    ),
+    h('div', { className: 'table-wrap' },
+      h('div', { className: 'filters' },
+        h('label', { htmlFor: 'saleRentFilter' }, 'Sale/Rent:'),
+        h('select', { id: 'saleRentFilter', value: saleRent, onChange: changeFilter(setSaleRent) },
+          h('option', { value: 'all' }, 'All'),
+          h('option', { value: 'Sale' }, 'Sale'),
+          h('option', { value: 'Rent' }, 'Rent'),
+        ),
+        h('label', { htmlFor: 'typeFilter' }, 'Property Type:'),
+        h('select', { id: 'typeFilter', value: propType, onChange: changeFilter(setPropType) },
+          h('option', { value: 'all' }, 'All'),
+          types.map(t => h('option', { key: t, value: t }, t)),
+        ),
+        h('label', { htmlFor: 'personFilter' }, 'Responsible:'),
+        h('select', { id: 'personFilter', value: person, onChange: changeFilter(setPerson) },
+          h('option', { value: 'all' }, 'All'),
+          persons.map(p => h('option', { key: p, value: p }, p)),
+        ),
+        h('label', { htmlFor: 'searchInput' }, 'Search:'),
+        h('input', {
+          type: 'text', id: 'searchInput', value: search,
+          placeholder: 'Search name or client...',
+          style: { width: '200px' },
+          onChange: changeFilter(setSearch),
+        }),
+        h('button', {
+          id: 'clearFiltersBtn',
+          style: { marginLeft: 'auto', padding: '5px 14px', background: '#eee', border: '1px solid #ddd', borderRadius: '4px', fontSize: '12px', cursor: 'pointer', color: '#555' },
+          onClick: clearFilters,
+        }, 'Clear All Filters'),
+      ),
+      h('div', { className: 'table-scroll' },
+        h('table', null,
+          h('thead', null,
+            h('tr', null,
+              h('th', { style: { width: '32px' } }, '#'),
+              h('th', null, 'Property Name'),
+              h('th', null, 'Client Name'),
+              h('th', null, 'Client Phone'),
+              h('th', null, 'Property Type'),
+              h('th', null, 'Sale / Rent'),
+              h('th', null, 'Responsible Person'),
+              h('th', { style: { width: '80px' } }, ''),
+            ),
+          ),
+          h('tbody', null, renderTbody()),
+        ),
+      ),
+      h('div', { className: 'pagination', style: { justifyContent: 'space-between' } },
+        h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
+          h('span', { style: { fontWeight: 600, fontSize: '13px' } }, allItems.length + ' total'),
+          h('span', { style: { fontSize: '12px', color: '#888' } }, pageItems.length + ' shown \u00B7 Page ' + safePage + ' of ' + totalPages),
+        ),
+        h('div', { style: { display: 'flex', gap: '4px', alignItems: 'center' } },
+          h('button', {
+            onClick: () => setPage(Math.max(1, page - 1)),
+            disabled: safePage <= 1,
+          }, 'Prev'),
+          pageList.map((p, i) =>
+            p === '...'
+              ? h('span', { key: 'e' + i, style: { padding: '6px 4px', color: '#888', fontSize: '13px' } }, '\u2026')
+              : h('button', {
+                  key: p,
+                  className: 'page-num' + (p === safePage ? ' active' : ''),
+                  onClick: () => setPage(p),
+                }, String(p)),
+          ),
+          h('button', {
+            onClick: () => setPage(Math.min(totalPages, page + 1)),
+            disabled: safePage >= totalPages,
+          }, 'Next'),
+        ),
+      ),
+    ),
+  );
+}
+
+createRoot(document.getElementById('root')).render(h(App));
+</script>
+</body>
+</html>
