@@ -3,60 +3,51 @@
 ## Quick start
 
 ```bash
-npm start          # node server.js
-npm run dev        # nodemon server.js (auto-restart on changes)
+npm start       # node server.js
+npm run dev     # nodemon server.js (auto-restart)
 ```
 
-Server runs on **port 3007** (set in `.env`, overridable via `PORT` env).
+Port resolution: `.env` → `PORT` (currently `3008`) → code fallback `4000`. Docker port `3007`.
+
+## Routes
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/` | Listing UI (`index.html`) — React 18 via esm.sh CDN, filters, pagination, "PDF" button opens `/property/:id` |
+| GET | `/api/listings` | Fetch all items from Bitrix24 (`crm.item.list`, entityTypeId=1032), returns JSON |
+| GET | `/api/pdf/:id` | Fetch from BX24, generate PDF via Puppeteer, download |
+| POST | `/api/pdf` | Accept JSON with client-side edits, generate PDF via Puppeteer, download |
+| GET | `/property/:id` | Edit/preview page with inline editing, gallery, feature management |
+| GET | `/api/config` | Returns Bitrix domain from `API_URL_ENDPOINT` |
+| GET | `/asset/*` | Static images (hero backgrounds, icons, logo) |
 
 ## Architecture
 
-Single-file Express app (`server.js`) — no build step, no bundler.
+Single-file Express app (`server.js` — 1003 lines). Two templates embedded as string constants:
+- **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
+- **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
-- **`GET /`** — serves `index.html` (listing UI with filters, pagination, PDF buttons)
-- **`GET /api/listings`** — fetches all items from Bitrix24 (`crm.item.list`, entityTypeId=1032), returns JSON
-- **`GET /api/pdf/:id`** — fetches a single item from Bitrix24, renders the PDF template in Puppeteer (headless Chromium), returns the generated PDF as a download
-- **`/asset/*`** — static images (icons, backgrounds, logo)
+`index.html` (listing) uses **React 18 via `https://esm.sh/react@18`** — no bundler, no npm frontend build.
 
-Frontend uses **React 18 via `https://esm.sh/react@18`** CDN (no npm install for frontend).
+`/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '50mb' })` configured for large base64 image payloads.
+
+## Bitrix24 integration
+
+- Entity type ID `1032` (property custom item). Field IDs hardcoded in `fetchBxPage` + `/property/:id` handler
+- Price format: `AMOUNT|CURRENCY` pipe-separated string
+- Property type, bedroom, sale/rent mappings are hardcoded lookup objects
+- User names fetched from `user.get` and cached in-memory
 
 ## PDF generation
 
-PDFs are generated **server-side** using **Puppeteer** (headless Chromium). The flow:
-1. `/api/pdf/:id` fetches property data from Bitrix24
-2. Injects data into the `PDF_TEMPLATE` (React-based HTML page, lines 200+ in `server.js`)
-3. Adds a `<base>` tag so asset URLs resolve correctly
-4. Puppeteer renders the HTML, waits for network idle + 1s for font loading
-5. Exports as A4 landscape PDF with `preferCSSPageSize: true`
-6. Returns the PDF with `Content-Disposition: attachment`
-
-Puppeteer browser is launched lazily on first PDF request and reused (singleton). Disconnect handling is built in.
-
-## PDF template
-
-The entire React PDF template is embedded as a string inside `server.js` (`PDF_TEMPLATE` constant). To edit the PDF layout, edit that string directly. Placeholder data is replaced at runtime via regex (`__PROPERTY_DATA_START__`/`__PROPERTY_DATA_END__` and `__GALLERY_DATA_START__`/`__GALLERY_DATA_END__`).
-
-## Env
-
-Requires `.env` file (not committed):
-```
-API_URL_ENDPOINT="https://your-domain.bitrix24.com/rest/USER_ID/WEBHOOK/"
-PORT=3007
-```
-
-## Docker
-
-```bash
-docker compose up -d   # builds & runs on port 3007 with healthcheck
-```
-
-Uses `node:20-alpine` + chromium (installed via Puppeteer), runs via PM2 (`ecosystem.config.js`).
+- Puppeteer singleton, lazily launched, reused. `browser.on('disconnected')` nulls reference
+- Options: A4 landscape, `printBackground: true`, zero margins, 1s font-load delay
+- Default features (14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
 
 ## Important conventions
 
-- ES modules (`"type": "module"` in package.json) — use `import`/`export`, not `require`
-- No lint, no typecheck, no tests — no commands exist for these
-- Bitrix24 field IDs are hardcoded (e.g., `ufCrm9_1755521860`, `ufCrm6_1724863930215`) — changing CRM field mapping requires updating both `fetchBxPage` and `fetchAllItems` in `server.js`
-- Property type, bedroom, and sale/rent mappings are hardcoded as lookup objects in `server.js`
-- The Backup/ directory contains the old browser-based PDF version — not relevant for development
-- Puppeteer is installed via the `puppeteer` npm package (downloads Chromium on first launch)
+- **ES modules** (`"type": "module"`) — use `import`/`export`, not `require`
+- **No lint, typecheck, or tests** — no commands exist
+- Puppeteer downloads Chromium on first `npm install` (via `puppeteer` npm package)
+- `/backup/` contains old version — not relevant for development
+- Helmet CSP allows `'unsafe-inline'` scripts, `https://esm.sh` for React CDN, `https:` fonts
