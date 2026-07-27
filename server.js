@@ -120,6 +120,8 @@ app.use(helmet({
   },
 }));
 
+app.use(express.json({ limit: '50mb' }));
+
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -233,6 +235,79 @@ app.get('/api/pdf/:id', async (req, res) => {
   }
 });
 
+app.post('/api/pdf', async (req, res) => {
+  try {
+    const data = req.body;
+    if (!data) return res.status(400).send('No data provided.');
+
+    const bedrooms = data.bedrooms || '';
+    const bathrooms = data.bathrooms || '';
+    const sizeNum = data.size || '';
+    const priceDisplay = data.price || 'Price Upon Request';
+    const saleOrRent = data.saleOrRent || 'Sale';
+
+    const bedroomLabel = (bedrooms === 'Retail' || bedrooms === 'Studio')
+      ? bedrooms
+      : `${bedrooms} ${Number(bedrooms) <= 1 ? 'Bedroom' : 'Bedrooms'}`;
+    const bathroomLabel = bathrooms
+      ? `${Number(bathrooms).toLocaleString()} ${Number(bathrooms) <= 1 ? 'Bathroom' : 'Bathrooms'}`
+      : '';
+    const sizeLabel = sizeNum ? `${sizeNum} sqft` : '';
+    const featuresHtml = (data.features || [])
+      .filter(function(f) { return !f.hidden; })
+      .map(function(f) { return '<li>' + f.text + '</li>'; })
+      .join('');
+
+    const mainImageHtml = data.mainImage
+      ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><img src="' + data.mainImage + '" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" /></div>'
+      : '';
+
+    const galleryHtml = (data.galleryImages || [])
+      .filter(function(g) { return !g.hidden; })
+      .map(function(g) {
+        return '<div class="page content_gallery" style="background:#000;position:relative;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact;">'
+          + '<img src="' + g.src + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />'
+          + '<div class="footer"><img src="/asset/logo.png" alt="" /></div>'
+          + '</div>';
+      })
+      .join('');
+
+    let html = PDF_TEMPLATE;
+    html = html.replace('__TITLE__', (data.title || '').toUpperCase());
+    html = html.replace('__BEDROOMS__', bedroomLabel);
+    html = html.replace('__BATHROOMS__', bathroomLabel);
+    html = html.replace('__SIZE__', sizeLabel);
+    html = html.replace('__FEATURES__', featuresHtml);
+    html = html.replace('__PRICE_LABEL__', data.priceLabel || 'SELLING PRICE:');
+    html = html.replace('__PRICE__', priceDisplay);
+    html = html.replace('__MAIN_IMAGE__', mainImageHtml);
+    html = html.replace('__GALLERY__', galleryHtml);
+    html = html.replace('<head>', '<head><base href="http://localhost:' + PORT + '">');
+
+    const br = await getBrowser();
+    const page = await br.newPage();
+    await page.setViewport({ width: 1123, height: 794 });
+    await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
+    await new Promise(function(r) { setTimeout(r, 1000); });
+
+    const pdfBuffer = await page.pdf({
+      format: 'A4',
+      landscape: true,
+      printBackground: true,
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
+    });
+
+    await page.close().catch(function() {});
+
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', 'attachment; filename="property.pdf"');
+    res.send(pdfBuffer);
+  } catch (err) {
+    console.error('Error generating PDF:', err.message);
+    if (!res.headersSent) res.status(500).send(isProduction ? 'Internal server error' : err.message);
+  }
+});
+
 app.get('/property/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!id || id < 1) return res.status(400).send('Invalid item ID.');
@@ -251,26 +326,30 @@ app.get('/property/:id', async (req, res) => {
   const priceRaw = item.ufCrm9_1739781164039 || '';
   const priceParts = priceRaw.split('|');
   const priceVal = priceParts[0] ? Number(priceParts[0]).toLocaleString() : 'Price Upon Request';
-  const bedrooms = BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '';
-  const bathrooms = String(item.ufCrm10_1725972362 || '');
-  const sizeNum = item.ufCrm9_1774514481 ? Number(item.ufCrm9_1774514481).toLocaleString() : '';
+  const bedrooms = BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '0';
+  const bathrooms = String(item.ufCrm10_1725972362 || '0');
+  const sizeNum = item.ufCrm9_1774514481 ? Number(item.ufCrm9_1774514481).toLocaleString() : '0';
   const saleOrRent = item.ufCrm9_1775474470 === 13607 ? 'Rent' : 'Sale';
   const priceLabel = saleOrRent === 'Rent' ? 'RENTAL PRICE:' : 'SELLING PRICE:';
-  const bedroomLabel = (bedrooms === 'Retail' || bedrooms === 'Studio') ? '' : (Number(bedrooms) <= 1 ? 'Bedroom' : 'Bedrooms');
-  const bathroomLabel = bathrooms ? (Number(bathrooms) <= 1 ? 'Bathroom' : 'Bathrooms') : '';
-  const defaultFeatures = ['Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central AC', 'Covered Parking', 'Shared Pool', 'Security', 'Shared Gym', 'Childrens Play Area'];
+  const priceDisplay = priceParts[0] ? `AED ${Number(priceParts[0]).toLocaleString()}` : 'Price Upon Request';
+  const defaultFeatures = [
+    'Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central Ac',
+    'Covered Parking', 'Shared Pool', 'Pets Allowed', 'Security',
+    'Shared Spa', 'Shared Gym', 'Childrens Play Area', 'Lobby In Building',
+    'Childrens Pool', 'View Of Landmark',
+  ];
+  const featuresWithDefault = defaultFeatures.map(f => ({ text: f, hidden: false, isDefault: true }));
 
   let html = DETAIL_TEMPLATE;
   html = html.replace('__TITLE__', (item.title || '').toUpperCase());
   html = html.replace('__BEDROOM_NUM__', bedrooms);
-  html = html.replace('__BEDROOM_LABEL__', bedroomLabel);
   html = html.replace('__BATHROOM_NUM__', bathrooms);
-  html = html.replace('__BATHROOM_LABEL__', bathroomLabel);
   html = html.replace('__SIZE_NUM__', sizeNum);
-  html = html.replace('__FEATURES_JSON__', JSON.stringify(defaultFeatures));
+  html = html.replace('__FEATURES_JSON__', JSON.stringify(featuresWithDefault));
   html = html.replace('__PRICE_LABEL__', priceLabel);
-  html = html.replace('__PRICE_VALUE__', priceVal);
+  html = html.replace('__PRICE_DISPLAY__', priceDisplay);
   html = html.replace('__ITEM_ID__', String(id));
+  html = html.replace('__GALLERY_JSON__', '[]');
   html = html.replace('<head>', `<head><base href="http://localhost:${PORT}">`);
 
   res.send(html);
@@ -295,65 +374,117 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .controls .btn-pdf { background: #c0392b; color: #fff; }
 .controls .btn-pdf:hover { background: #e74c3c; }
 .controls .btn-pdf:disabled { opacity: 0.6; cursor: not-allowed; background: #c0392b; }
+.controls .btn-cancel { background: #e74c3c; color: #fff; }
+.controls .btn-cancel:hover { background: #c0392b; }
 .edit-badge { position: fixed; top: 10px; left: 10px; z-index: 1000; background: #27ae60; color: #fff; padding: 8px 16px; border-radius: 4px; font-size: 12px; font-weight: 600; box-shadow: 0 2px 12px rgba(0,0,0,0.15); }
-.edit-input { width: 60px; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 2px 6px; border-radius: 4px; font-size: inherit; background: rgba(255,255,255,0.9); outline: none; text-align: center; }
+.edit-input { width: 100px; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: inherit; background: rgba(255,255,255,0.9); outline: none; }
 .edit-input:focus { border-color: #27ae60; border-style: solid; }
-.edit-title-input { max-width: 80%; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed rgba(255,255,255,0.4); padding: 6px 12px; border-radius: 4px; font-size: inherit; font-weight: 300; background: rgba(0,0,0,0.5); outline: none; text-align: center; color: #fff; letter-spacing: 6px; text-transform: uppercase; }
+.edit-title-input { width: 90%; max-width: 90%; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed rgba(255,255,255,0.4); padding: 8px 14px; border-radius: 4px; font-size: 14pt; font-weight: 300; background: rgba(0,0,0,0.5); outline: none; text-align: center; color: #fff; letter-spacing: 4px; text-transform: uppercase; }
 .edit-title-input:focus { border-color: #27ae60; border-style: solid; background: rgba(0,0,0,0.7); }
-.edit-full-input { width: 100%; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 2px 6px; border-radius: 4px; font-size: inherit; background: rgba(255,255,255,0.9); outline: none; }
+.edit-full-input { width: 100%; min-width: 200px; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: 13px; background: rgba(255,255,255,0.9); outline: none; }
 .edit-full-input:focus { border-color: #27ae60; border-style: solid; }
+.edit-input-num { width: 60px; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: 15px; font-weight: 300; background: rgba(255,255,255,0.9); outline: none; }
+.edit-input-num:focus { border-color: #27ae60; border-style: solid; }
+.edit-input-price { width: 100%; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: 18pt; font-weight: 400; background: rgba(255,255,255,0.9); outline: none; }
+.edit-input-price:focus { border-color: #27ae60; border-style: solid; }
 .preview-wrap { width: 297mm; margin: 20px auto; box-shadow: 0 4px 24px rgba(0,0,0,0.2); }
 .page { width: 297mm; height: 210mm; position: relative; overflow: hidden; }
-.hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; }
-.hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 16pt; letter-spacing: 6px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 3em; line-height: 1.6; }
+.page.edit-mode { height: auto; min-height: 210mm; overflow: visible; }
+.hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 14pt; letter-spacing: 4px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 2em; line-height: 1.6; word-wrap: break-word; overflow-wrap: break-word; }
 .container { display: flex; width: 297mm; height: 210mm; }
-.left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 5.5em; display: flex; flex-direction: column; justify-content: center; }
+.left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 3.5em; display: flex; flex-direction: column; justify-content: center; }
 .right__two { width: 60%; height: 210mm; background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; overflow: hidden; position: relative; }
 .right__two img { width: 100%; height: 100%; object-fit: cover; }
 .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
-.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.5em; }
+.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
 .feature img { width: 26px; height: auto; }
 .feature p { font-size: 15px; font-weight: 300; }
-.feature.hidden { display: none; }
-.list__container { margin-top: 1em; padding-left: 24px; list-style-position: inside; }
-.list__container li { font-size: 13px; font-weight: 300; margin-bottom: 0.6em; padding: 2px 0; }
-.selling__price { margin: 1.8em 0 0.3em; font-size: 12px; font-weight: 300; letter-spacing: 1px; }
+.list__container { margin-top: 0.4em; padding-left: 24px; list-style-position: inside; }
+.list__container li { font-size: 13px; font-weight: 300; margin-bottom: 0.7em; padding: 1px 0; }
+.selling__price { margin: 1em 0 0.15em; font-size: 12px; font-weight: 300; letter-spacing: 1px; }
 .price { font-size: 18pt; font-weight: 400; }
-.price-edit-wrap { display: inline-flex; align-items: center; gap: 4px; }
-.price-edit-wrap .edit-input { width: 140px; }
-.content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; }
-.contact-page { background: #000 url('/asset/footer-main.png') center / cover no-repeat; }
+.price-edit-wrap { display: inline-flex; align-items: center; gap: 4px; width: 100%; }
+.price-edit-wrap .edit-input { width: 100%; }
+.content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.contact-page { background: #000 url('/asset/footer-main.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .footer { position: absolute; bottom: 1.5em; left: 3.5em; }
 .footer img { width: 45px; }
 .add-btn { display: inline-block; margin-top: 8px; padding: 3px 10px; background: #27ae60; color: #fff; border: none; border-radius: 3px; font-size: 11px; cursor: pointer; font-family: inherit; }
 .remove-btn { margin-left: 6px; padding: 0 5px; background: #e74c3c; color: #fff; border: none; border-radius: 3px; font-size: 10px; cursor: pointer; }
-.upload-btn-wrap { position: absolute; bottom: 10px; right: 10px; z-index: 10; }
-.upload-btn-wrap label { display: inline-block; background: rgba(0,0,0,0.6); color: #fff; padding: 6px 12px; border-radius: 4px; font-size: 11px; cursor: pointer; }
-.upload-btn-wrap label:hover { background: rgba(0,0,0,0.8); }
+.hide-btn { margin-left: 4px; padding: 0 5px; background: #555; color: #fff; border: none; border-radius: 3px; font-size: 10px; cursor: pointer; }
+.upload-btn-wrap { position: absolute; top: 10px; left: 10px; z-index: 10; display: flex; flex-direction: row; align-items: center; gap: 10px; background: rgba(0,0,0,0.65); padding: 10px 14px; border-radius: 6px; }
+.upload-btn-wrap label { display: inline-block; background: #fff; color: #000; padding: 6px 14px; border-radius: 4px; font-size: 11px; cursor: pointer; font-weight: 500; }
+.upload-btn-wrap label:hover { background: #e0e0e0; }
+.upload-btn-wrap .upload-text { color: rgba(255,255,255,0.85); font-size: 10px; font-weight: 300; font-style: italic; }
+.edit-gallery-page { background: #fff; overflow-y: auto; padding: 2em; }
+.gallery-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.gallery-item { position: relative; width: 200px; height: 150px; border-radius: 4px; overflow: hidden; flex-shrink: 0; }
+.gallery-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.content_gallery { position: relative; overflow: hidden; background: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pdf-loader { display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
+.pdf-loader.show { display: flex; }
+.pdf-loader .spinner { width: 48px; height: 48px; border: 4px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.pdf-loader p { color: #fff; font-size: 14px; font-weight: 400; font-family: 'Montserrat', Arial, sans-serif; }
+@media print {
+  .pdf-loader { display: none !important; }
+  @page { size: A4 landscape; margin: 0; }
+  html, body { width: 297mm; height: 210mm; margin: 0; padding: 0; background: #fff; }
+  .controls, .edit-badge, .upload-btn-wrap, .edit-gallery-page, .edit-input, .edit-input-num, .edit-input-price, .edit-title-input, .edit-full-input, .hide-btn, .remove-btn, .add-btn { display: none !important; }
+  .page { width: 297mm; height: 210mm; min-height: 210mm; max-height: 210mm; overflow: hidden; page-break-after: always; }
+  .page:last-of-type { page-break-after: auto; }
+  .page.edit-mode { height: 210mm; min-height: 210mm; overflow: hidden; }
+  .preview-wrap { width: 297mm; margin: 0; box-shadow: none; }
+.container { display: flex; width: 297mm; height: 210mm; background: #fff; }
+  .left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 5.5em; }
+  .right__two { width: 60%; height: 210mm; max-height: 210mm; }
+  .hero-page, .content__fourth, .contact-page, .content_gallery { width: 297mm; height: 210mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; }
+  .content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; }
+  .contact-page { background: #000 url('/asset/footer-main.png') center / cover no-repeat; }
+  .content_gallery { background: #000; }
+  .content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .footer { position: absolute; bottom: 1.5em; left: 3.5em; }
+  .footer img { width: 45px; }
+  .hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 14pt; letter-spacing: 4px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 2em; line-height: 1.6; word-wrap: break-word; overflow-wrap: break-word; }
+  .feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
+  .feature img { width: 26px; height: auto; }
+  .feature p { font-size: 15px; font-weight: 300; }
+  .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
+  .price { font-size: 18pt; font-weight: 400; }
+  .selling__price { margin: 1em 0 0.15em; font-size: 12px; font-weight: 300; letter-spacing: 1px; }
+}
 </style>
 </head>
 <body>
 <div id="editBadge" class="edit-badge" style="display:none">&#9998; Edit Mode</div>
+<div class="pdf-loader" id="pdfLoader">
+  <div class="spinner"></div>
+  <p>Generating PDF, please wait...</p>
+</div>
 <div class="controls">
   <button class="btn-edit" id="editBtn" onclick="toggleEdit()">Edit</button>
+  <button class="btn-cancel" id="cancelBtn" style="display:none" onclick="cancelEdit()">Cancel</button>
   <button class="btn-pdf" id="pdfBtn" onclick="downloadPdf()">Save as PDF</button>
 </div>
 <div class="preview-wrap">
 <div class="page hero-page">
   <div class="hero-title" id="heroTitle">__TITLE__</div>
 </div>
-<div class="page container">
+<div class="page container" id="detailsPage">
   <div class="left__two">
     <p class="p__details">Property Details</p>
-    <div class="feature"><img src="/asset/bedroom.png" alt="" /><p><span id="bedNum">__BEDROOM_NUM__</span> <span id="bedLabel">__BEDROOM_LABEL__</span></p></div>
-    <div class="feature" id="bathroomRow"><img src="/asset/bathroom.png" alt="" /><p><span id="bathNum">__BATHROOM_NUM__</span> <span id="bathLabel">__BATHROOM_LABEL__</span></p></div>
-    <div class="feature"><img src="/asset/plotsize.png" alt="" /><p><span id="sizeNum">__SIZE_NUM__</span> <span id="sizeLabel">sqft</span></p></div>
-    <ul class="list__container" id="featuresContainer">
+    <div class="feature"><img src="/asset/bedroom.png" alt="" /><p><span id="bedNum">__BEDROOM_NUM__</span> <span id="bedLabel"></span></p></div>
+    <div class="feature"><img src="/asset/bathroom.png" alt="" /><p><span id="bathNum">__BATHROOM_NUM__</span> <span id="bathLabel"></span></p></div>
+    <div class="feature"><img src="/asset/plotsize.png" alt="" /><p><span id="sizeNum">__SIZE_NUM__</span> sqft</p></div>
+    <div class="list__container">
       <div id="featuresList"></div>
       <div id="addFeatureZone"></div>
-    </ul>
+    </div>
     <p class="selling__price">__PRICE_LABEL__</p>
-    <div class="price" id="priceDisplay">AED __PRICE_VALUE__</div>
+    <div class="price" id="priceDisplay">__PRICE_DISPLAY__</div>
   </div>
   <div class="right__two" id="imagePanel">
     <span id="imagePlaceholder">No Image</span>
@@ -361,9 +492,19 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
     <div class="upload-btn-wrap" id="uploadBtnWrap" style="display:none">
       <label for="imageUpload">&#128247; Choose Photo</label>
       <input type="file" id="imageUpload" accept="image/*" style="display:none" />
+      <span class="upload-text">Upload a new photo to replace the current one</span>
     </div>
   </div>
 </div>
+<div class="page edit-gallery-page" id="galleryPage" style="display:none">
+  <p class="p__details">Gallery</p>
+  <div style="margin-bottom:1em">
+    <input type="file" id="galleryUpload" accept="image/*" multiple style="display:none" />
+    <button class="add-btn" onclick="document.getElementById('galleryUpload').click()">Upload Images</button>
+  </div>
+  <div class="gallery-grid" id="galleryGrid"></div>
+</div>
+<div id="galleryPages"></div>
 <div class="page content__fourth"><div class="footer"><img src="/asset/logo.png" alt="" /></div></div>
 <div class="page contact-page"><div class="footer"><img src="/asset/logo.png" alt="" /></div></div>
 </div>
@@ -371,32 +512,105 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 var editMode = false;
 var features = __FEATURES_JSON__;
 var mainImageData = null;
+var snapshot = null;
+var galleryImages = __GALLERY_JSON__;
 
-var bathroomEl = document.getElementById('bathroomRow');
-if (!document.getElementById('bathNum').textContent.trim()) {
-  bathroomEl.className = 'feature hidden';
+function updateBedBathLabels() {
+  var bedNum = document.getElementById('bedNum').textContent.trim();
+  var bedLabel = document.getElementById('bedLabel');
+  if (bedNum === 'Retail' || bedNum === 'Studio') {
+    bedLabel.textContent = '';
+  } else {
+    var n = parseInt(bedNum, 10);
+    bedLabel.textContent = ' ' + (isNaN(n) || n <= 1 ? 'Bedroom' : 'Bedrooms');
+  }
+  var bathNum = document.getElementById('bathNum').textContent.trim();
+  var bathLabel = document.getElementById('bathLabel');
+  if (bathNum) {
+    var n = parseInt(bathNum, 10);
+    bathLabel.textContent = ' ' + (isNaN(n) || n <= 1 ? 'Bathroom' : 'Bathrooms');
+  }
 }
+updateBedBathLabels();
 
 function renderFeatures() {
   var list = document.getElementById('featuresList');
   list.innerHTML = '';
-  features.forEach(function(f, i) {
+  var visibleFeatures = editMode ? features : features.filter(function(f) { return !f.hidden; });
+  visibleFeatures.forEach(function(f, i) {
     var li = document.createElement('li');
-    li.id = 'feat-' + i;
+    li.style.marginBottom = '0.2em';
     if (editMode) {
+      li.draggable = true;
+      li.style.display = 'flex';
+      li.style.alignItems = 'center';
+      li.style.gap = '4px';
+      li.style.opacity = f.hidden ? 0.4 : 1;
+      li.style.textDecoration = f.hidden ? 'line-through' : 'none';
+      li.style.cursor = 'grab';
+      li.style.borderTop = '2px solid transparent';
+      li.ondragstart = function(e) {
+        e.dataTransfer.setData('text/plain', i);
+        e.dataTransfer.effectAllowed = 'move';
+      };
+      li.ondragover = function(e) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        li.style.borderTop = '2px solid #3498db';
+      };
+      li.ondragleave = function() {
+        li.style.borderTop = '2px solid transparent';
+      };
+      li.ondrop = function(e) {
+        e.preventDefault();
+        li.style.borderTop = '2px solid transparent';
+        var fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
+        if (fromIdx !== i) {
+          var moved = features.splice(fromIdx, 1)[0];
+          features.splice(i, 0, moved);
+          renderFeatures();
+        }
+      };
+      li.ondragend = function() { li.style.borderTop = '2px solid transparent'; };
+      var handle = document.createElement('span');
+      handle.textContent = '\u2800';
+      handle.style.cssText = 'cursor:grab;font-size:14px;user-select:none;color:#888;';
+      li.appendChild(handle);
+      var upBtn = document.createElement('button');
+      upBtn.textContent = '\u25B2';
+      upBtn.title = 'Move up';
+      upBtn.style.cssText = 'font-size:12px;padding:2px 6px;cursor:pointer;line-height:1;opacity:' + (i === 0 ? 0.3 : 1);
+      upBtn.disabled = i === 0;
+      upBtn.onclick = function() { if (i > 0) { var m = features.splice(i, 1)[0]; features.splice(i - 1, 0, m); renderFeatures(); } };
+      li.appendChild(upBtn);
+      var downBtn = document.createElement('button');
+      downBtn.textContent = '\u25BC';
+      downBtn.title = 'Move down';
+      downBtn.style.cssText = 'font-size:12px;padding:2px 6px;cursor:pointer;line-height:1;opacity:' + (i === features.length - 1 ? 0.3 : 1);
+      downBtn.disabled = i === features.length - 1;
+      downBtn.onclick = function() { if (i < features.length - 1) { var m = features.splice(i, 1)[0]; features.splice(i + 1, 0, m); renderFeatures(); } };
+      li.appendChild(downBtn);
       var inp = document.createElement('input');
       inp.className = 'edit-full-input';
-      inp.value = f;
-      inp.style.width = '70%';
-      inp.oninput = function() { features[i] = inp.value; };
+      inp.value = f.text;
+      inp.style.flex = '1';
+      inp.oninput = function() { features[i].text = inp.value; };
       li.appendChild(inp);
-      var rm = document.createElement('button');
-      rm.className = 'remove-btn';
-      rm.textContent = 'x';
-      rm.onclick = function() { features.splice(i, 1); renderFeatures(); };
-      li.appendChild(rm);
+      var hideBtn = document.createElement('button');
+      hideBtn.className = 'hide-btn';
+      hideBtn.textContent = f.hidden ? 'Show' : 'Hide';
+      hideBtn.onclick = function() { features[i].hidden = !features[i].hidden; renderFeatures(); };
+      li.appendChild(hideBtn);
+      if (!f.isDefault) {
+        var delBtn = document.createElement('button');
+        delBtn.className = 'remove-btn';
+        delBtn.textContent = 'x';
+        delBtn.onclick = function() { features.splice(i, 1); renderFeatures(); };
+        li.appendChild(delBtn);
+      }
     } else {
-      li.textContent = f;
+      li.textContent = f.text;
+      li.style.marginBottom = '0.7em';
     }
     list.appendChild(li);
   });
@@ -406,82 +620,127 @@ function renderFeatures() {
     var addBtn = document.createElement('button');
     addBtn.className = 'add-btn';
     addBtn.textContent = '+ Add Feature';
-    addBtn.onclick = function() { features.push('New Feature'); renderFeatures(); };
+    addBtn.onclick = function() { features.push({ text: 'New Feature', hidden: false, isDefault: false }); renderFeatures(); };
     zone.appendChild(addBtn);
   }
 }
 
-function toggleEdit() {
-  editMode = !editMode;
-  document.getElementById('editBadge').style.display = editMode ? 'block' : 'none';
-  document.getElementById('editBtn').textContent = editMode ? 'Done Editing' : 'Edit';
-  document.getElementById('uploadBtnWrap').style.display = editMode ? 'block' : 'none';
+function takeSnapshot() {
+  snapshot = {
+    title: document.getElementById('heroTitle').textContent,
+    mainImage: mainImageData,
+    bedrooms: document.getElementById('bedNum').textContent,
+    bathrooms: document.getElementById('bathNum').textContent,
+    sizeNum: document.getElementById('sizeNum').textContent,
+    features: JSON.parse(JSON.stringify(features)),
+    price: document.getElementById('priceDisplay').textContent,
+    galleryImages: JSON.parse(JSON.stringify(galleryImages)),
+  };
+}
 
-  var numFields = [
-    { id: 'bedNum', type: 'number' },
-    { id: 'bathNum', type: 'number' },
-    { id: 'sizeNum', type: 'number' },
-  ];
-  numFields.forEach(function(f) {
-    var el = document.getElementById(f.id);
-    if (editMode) {
-      var inp = document.createElement('input');
-      inp.type = f.type;
-      inp.className = 'edit-input';
-      inp.id = f.id + 'Input';
-      inp.value = el.textContent.trim();
-      el.style.display = 'none';
-      el.parentNode.insertBefore(inp, el.nextSibling);
+function cancelEdit() {
+  if (snapshot) {
+    var s = snapshot;
+    document.getElementById('heroTitle').textContent = s.title;
+    mainImageData = s.mainImage;
+    if (s.mainImage) {
+      document.getElementById('imagePlaceholder').style.display = 'none';
+      var img = document.getElementById('previewImage');
+      img.src = s.mainImage;
+      img.style.display = 'block';
     } else {
-      var inp = document.getElementById(f.id + 'Input');
-      if (inp) {
-        el.textContent = inp.value;
-        inp.remove();
-        el.style.display = '';
-      }
+      document.getElementById('imagePlaceholder').style.display = '';
+      document.getElementById('previewImage').style.display = 'none';
     }
-  });
-
-  var titleEl = document.getElementById('heroTitle');
-  if (editMode) {
-    var inp = document.createElement('input');
-    inp.className = 'edit-title-input';
-    inp.id = 'titleInput';
-    inp.value = titleEl.textContent.trim();
-    titleEl.textContent = '';
-    titleEl.appendChild(inp);
-  } else {
-    var inp = document.getElementById('titleInput');
-    if (inp) {
-      titleEl.textContent = inp.value;
-    }
+    document.getElementById('bedNum').textContent = s.bedrooms;
+    document.getElementById('bathNum').textContent = s.bathrooms;
+    document.getElementById('sizeNum').textContent = s.sizeNum;
+    features = s.features;
+    document.getElementById('priceDisplay').textContent = s.price;
+    if (s.galleryImages) galleryImages = s.galleryImages;
+    snapshot = null;
   }
-
-  var priceEl = document.getElementById('priceDisplay');
-  if (editMode) {
-    var current = priceEl.textContent.trim();
-    var wrap = document.createElement('span');
-    wrap.className = 'price-edit-wrap';
-    var inp = document.createElement('input');
-    inp.className = 'edit-input';
-    inp.id = 'priceInput';
-    inp.value = current;
-    priceEl.textContent = '';
-    wrap.appendChild(inp);
-    priceEl.appendChild(wrap);
-  } else {
-    var inp = document.getElementById('priceInput');
-    if (inp) {
-      priceEl.textContent = inp.value;
-    }
-  }
-
-  if (editMode && bathroomEl.classList.contains('hidden')) {
-    bathroomEl.className = 'feature';
-    document.getElementById('bathNum').textContent = '0';
-  }
-
+  editMode = false;
+  document.getElementById('editBadge').style.display = 'none';
+  document.getElementById('editBtn').textContent = 'Edit';
+  document.getElementById('cancelBtn').style.display = 'none';
+  document.getElementById('uploadBtnWrap').style.display = 'none';
+  document.getElementById('galleryPage').style.display = 'none';
+  document.getElementById('detailsPage').classList.remove('edit-mode');
+  updateBedBathLabels();
   renderFeatures();
+  renderGalleryPages();
+}
+
+function toggleEdit() {
+  if (!editMode) {
+    takeSnapshot();
+    editMode = true;
+    document.getElementById('editBadge').style.display = 'block';
+    document.getElementById('editBtn').textContent = 'Done Editing';
+    document.getElementById('editBtn').style.background = '#27ae60';
+    document.getElementById('cancelBtn').style.display = '';
+    document.getElementById('pdfBtn').style.display = 'none';
+    document.getElementById('uploadBtnWrap').style.display = '';
+    document.getElementById('galleryPage').style.display = '';
+    document.getElementById('detailsPage').classList.add('edit-mode');
+    var titleEl = document.getElementById('heroTitle');
+    var titleInp = document.createElement('textarea');
+    titleInp.className = 'edit-title-input';
+    titleInp.id = 'titleInput';
+    titleInp.value = titleEl.textContent.trim();
+    titleEl.textContent = '';
+    titleEl.appendChild(titleInp);
+    ['bedNum', 'bathNum', 'sizeNum'].forEach(function(id) {
+      var el = document.getElementById(id);
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'edit-input-num';
+      inp.id = id + 'Input';
+      inp.value = el.textContent.trim();
+      el.textContent = '';
+      el.appendChild(inp);
+    });
+    var priceEl = document.getElementById('priceDisplay');
+    var priceInp = document.createElement('input');
+    priceInp.type = 'text';
+    priceInp.className = 'edit-input-price';
+    priceInp.id = 'priceInput';
+    priceInp.value = priceEl.textContent.trim();
+    priceEl.textContent = '';
+    priceEl.appendChild(priceInp);
+    renderGalleryEdit();
+  } else {
+    snapshot = null;
+    editMode = false;
+    document.getElementById('editBadge').style.display = 'none';
+    document.getElementById('editBtn').textContent = 'Edit';
+    document.getElementById('editBtn').style.background = '#1a1a2e';
+    document.getElementById('cancelBtn').style.display = 'none';
+    document.getElementById('pdfBtn').style.display = '';
+    document.getElementById('uploadBtnWrap').style.display = 'none';
+    document.getElementById('galleryPage').style.display = 'none';
+    document.getElementById('detailsPage').classList.remove('edit-mode');
+    var titleInp = document.getElementById('titleInput');
+    if (titleInp) {
+      document.getElementById('heroTitle').textContent = titleInp.value;
+    }
+    ['bedNum', 'bathNum', 'sizeNum'].forEach(function(id) {
+      var inp = document.getElementById(id + 'Input');
+      if (inp) {
+        document.getElementById(id).textContent = inp.value;
+        inp.remove();
+      }
+    });
+    var priceInp = document.getElementById('priceInput');
+    if (priceInp) {
+      document.getElementById('priceDisplay').textContent = priceInp.value;
+      priceInp.remove();
+    }
+    updateBedBathLabels();
+  }
+  renderFeatures();
+  renderGalleryPages();
 }
 
 document.getElementById('imageUpload').onchange = function(e) {
@@ -498,23 +757,184 @@ document.getElementById('imageUpload').onchange = function(e) {
   reader.readAsDataURL(file);
 };
 
-renderFeatures();
+function renderGalleryEdit() {
+  var grid = document.getElementById('galleryGrid');
+  grid.innerHTML = '';
+  galleryImages.forEach(function(img, i) {
+    var item = document.createElement('div');
+    item.className = 'gallery-item';
+    item.draggable = true;
+    item.style.border = '2px solid ' + (img.hidden ? '#e74c3c' : '#ddd');
+    item.style.opacity = img.hidden ? 0.4 : 1;
+    item.style.cursor = 'grab';
+    item.ondragstart = function(e) {
+      e.dataTransfer.setData('text/plain', i);
+      e.dataTransfer.effectAllowed = 'move';
+    };
+    item.ondragover = function(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      item.style.borderColor = '#3498db';
+      item.style.boxShadow = '0 0 8px rgba(52,152,219,0.6)';
+    };
+    item.ondragleave = function() {
+      item.style.borderColor = img.hidden ? '#e74c3c' : '#ddd';
+      item.style.boxShadow = 'none';
+    };
+    item.ondrop = function(e) {
+      e.preventDefault();
+      item.style.borderColor = img.hidden ? '#e74c3c' : '#ddd';
+      item.style.boxShadow = 'none';
+      var fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
+      if (fromIdx !== i) {
+        var moved = galleryImages.splice(fromIdx, 1)[0];
+        galleryImages.splice(i, 0, moved);
+        renderGalleryEdit();
+        renderGalleryPages();
+      }
+    };
+    item.ondragend = function() {
+      document.querySelectorAll('.gallery-item').forEach(function(el) {
+        el.style.borderColor = '';
+        el.style.boxShadow = '';
+      });
+    };
+    var imgEl = document.createElement('img');
+    imgEl.src = img.src;
+    item.appendChild(imgEl);
+    if (img.hidden) {
+      var overlay = document.createElement('div');
+      overlay.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.75);color:#e74c3c;font-size:13px;font-weight:700;letter-spacing:2px;padding:4px 12px;border-radius:4px;z-index:1';
+      overlay.textContent = 'HIDDEN';
+      item.appendChild(overlay);
+    }
+    var numBadge = document.createElement('div');
+    numBadge.textContent = '#' + (i + 1);
+    numBadge.style.cssText = 'position:absolute;top:4px;left:4px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:1px 6px;border-radius:3px;z-index:1';
+    item.appendChild(numBadge);
+    var delBtn = document.createElement('button');
+    delBtn.textContent = '\u2715';
+    delBtn.title = 'Delete';
+    delBtn.style.cssText = 'position:absolute;top:4px;right:4px;z-index:2;font-size:13px;padding:2px 6px;color:#fff;background:rgba(231,76,60,0.8);border:none;border-radius:3px;cursor:pointer;line-height:1';
+    delBtn.onclick = function() { galleryImages.splice(i, 1); renderGalleryEdit(); renderGalleryPages(); };
+    item.appendChild(delBtn);
+    var upBtn = document.createElement('button');
+    upBtn.textContent = '\u25C0';
+    upBtn.title = 'Move left';
+    upBtn.style.cssText = 'position:absolute;left:4px;top:50%;transform:translateY(-50%);z-index:2;font-size:14px;padding:6px 4px;color:#fff;background:rgba(0,0,0,0.5);border:none;border-radius:3px;cursor:pointer;line-height:1';
+    upBtn.disabled = i === 0;
+    upBtn.style.opacity = i === 0 ? 0.3 : 1;
+    upBtn.onclick = function() { moveGalleryImage(i, -1); };
+    item.appendChild(upBtn);
+    var downBtn = document.createElement('button');
+    downBtn.textContent = '\u25B6';
+    downBtn.title = 'Move right';
+    downBtn.style.cssText = 'position:absolute;right:4px;top:50%;transform:translateY(-50%);z-index:2;font-size:14px;padding:6px 4px;color:#fff;background:rgba(0,0,0,0.5);border:none;border-radius:3px;cursor:pointer;line-height:1';
+    downBtn.disabled = i === galleryImages.length - 1;
+    downBtn.style.opacity = i === galleryImages.length - 1 ? 0.3 : 1;
+    downBtn.onclick = function() { moveGalleryImage(i, 1); };
+    item.appendChild(downBtn);
+    var hideBtn = document.createElement('button');
+    hideBtn.textContent = img.hidden ? 'Show' : 'Hide';
+    hideBtn.title = img.hidden ? 'Show' : 'Hide';
+    hideBtn.style.cssText = 'position:absolute;bottom:4px;left:4px;z-index:2;font-size:11px;padding:2px 8px;color:#fff;background:rgba(0,0,0,0.5);border:none;border-radius:3px;cursor:pointer;line-height:1';
+    hideBtn.onclick = function() { galleryImages[i].hidden = !galleryImages[i].hidden; renderGalleryEdit(); };
+    item.appendChild(hideBtn);
+    grid.appendChild(item);
+  });
+}
 
-async function downloadPdf() {
+function moveGalleryImage(idx, dir) {
+  var target = idx + dir;
+  if (target < 0 || target >= galleryImages.length) return;
+  var tmp = galleryImages[idx];
+  galleryImages[idx] = galleryImages[target];
+  galleryImages[target] = tmp;
+  renderGalleryEdit();
+  renderGalleryPages();
+}
+
+function renderGalleryPages() {
+  var container = document.getElementById('galleryPages');
+  container.innerHTML = '';
+  galleryImages.forEach(function(img) {
+    if (img.hidden) return;
+    var page = document.createElement('div');
+    page.className = 'page content_gallery';
+    var pageImg = document.createElement('img');
+    pageImg.src = img.src;
+    page.appendChild(pageImg);
+    var footer = document.createElement('div');
+    footer.className = 'footer';
+    var logo = document.createElement('img');
+    logo.src = '/asset/logo.png';
+    logo.alt = '';
+    footer.appendChild(logo);
+    page.appendChild(footer);
+    container.appendChild(page);
+  });
+}
+
+document.getElementById('galleryUpload').onchange = function(e) {
+  var files = Array.from(e.target.files);
+  var MAX = 10 * 1024 * 1024;
+  files.forEach(function(file) {
+    if (file.size > MAX) { alert('File too large: ' + file.name); return; }
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      galleryImages.push({ src: ev.target.result, hidden: false });
+      renderGalleryEdit();
+      renderGalleryPages();
+    };
+    reader.readAsDataURL(file);
+  });
+  e.target.value = '';
+};
+
+renderFeatures();
+renderGalleryPages();
+
+function downloadPdf() {
   var btn = document.getElementById('pdfBtn');
-  btn.disabled = true;
-  btn.textContent = 'Generating...';
-  try {
+  var loader = document.getElementById('pdfLoader');
+  loader.classList.add('show');
+  var visibleFeatures = features.filter(function(f) { return !f.hidden; });
+  var payload = {
+    title: document.getElementById('heroTitle').textContent.trim(),
+    bedrooms: document.getElementById('bedNum').textContent.trim(),
+    bathrooms: document.getElementById('bathNum').textContent.trim(),
+    size: document.getElementById('sizeNum').textContent.trim(),
+    price: document.getElementById('priceDisplay').textContent.trim(),
+    priceLabel: document.querySelector('.selling__price').textContent.trim(),
+    features: features,
+    mainImage: mainImageData || '',
+    galleryImages: galleryImages,
+  };
+  fetch('/api/pdf', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  .then(function(res) {
+    if (!res.ok) throw new Error('PDF generation failed');
+    return res.blob();
+  })
+  .then(function(blob) {
+    var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
-    a.href = '/api/pdf/__ITEM_ID__';
-    a.download = 'property-__ITEM_ID__.pdf';
+    a.href = url;
+    a.download = 'property.pdf';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Save as PDF';
-  }
+    URL.revokeObjectURL(url);
+  })
+  .catch(function(err) {
+    alert('Failed to generate PDF: ' + err.message);
+  })
+  .finally(function() {
+    loader.classList.remove('show');
+  });
 }
 </script>
 </body>
@@ -531,26 +951,29 @@ const PDF_TEMPLATE = `<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;300;400;600&display=swap" rel="stylesheet">
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { font-family: 'Montserrat', Arial, sans-serif; background: #fff; width: 297mm; }
+html, body { font-family: 'Montserrat', Arial, sans-serif; background: #000; width: 297mm; }
 .page { width: 297mm; height: 210mm; position: relative; overflow: hidden; page-break-after: always; }
 .page:last-of-type { page-break-after: auto; }
-.hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; }
+.hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 16pt; letter-spacing: 6px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 3em; line-height: 1.6; }
-.container { display: flex; width: 297mm; height: 210mm; }
+.container { display: flex; width: 297mm; height: 210mm; background: #fff; }
 .left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 5.5em; display: flex; flex-direction: column; justify-content: center; }
-.right__two { width: 60%; height: 210mm; background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; }
+.right__two { width: 60%; height: 210mm; background: #000; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; overflow: hidden; position: relative; }
+.right__two img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
-.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.5em; }
+.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
 .feature img { width: 26px; height: auto; }
 .feature p { font-size: 15px; font-weight: 300; }
-.list__container { margin-top: 1em; padding-left: 24px; list-style-position: inside; }
-.list__container li { font-size: 13px; font-weight: 300; margin-bottom: 0.6em; }
-.selling__price { margin: 1.8em 0 0.3em; font-size: 12px; font-weight: 300; letter-spacing: 1px; }
+.list__container { margin-top: 0.4em; padding-left: 24px; list-style-position: inside; }
+.list__container li { font-size: 13px; font-weight: 300; margin-bottom: 0.15em; }
+.selling__price { margin: 1em 0 0.15em; font-size: 12px; font-weight: 300; letter-spacing: 1px; }
 .price { font-size: 18pt; font-weight: 400; }
-.content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; }
-.contact-page { background: #000 url('/asset/footer-main.png') center / cover no-repeat; }
+.content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.contact-page { background: #000 url('/asset/footer-main.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .footer { position: absolute; bottom: 1.5em; left: 3.5em; }
 .footer img { width: 45px; }
+.content_gallery { position: relative; overflow: hidden; background: #000; width: 297mm; height: 210mm; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 </style>
 </head>
 <body>
@@ -569,6 +992,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #fff; wid
   </div>
   <div class="right__two">__MAIN_IMAGE__</div>
 </div>
+__GALLERY__
 <div class="page content__fourth"><div class="footer"><img src="/asset/logo.png" alt="" /></div></div>
 <div class="page contact-page"><div class="footer"><img src="/asset/logo.png" alt="" /></div></div>
 </body>
