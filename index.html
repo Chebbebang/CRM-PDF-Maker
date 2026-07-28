@@ -112,6 +112,41 @@
     margin-bottom: 12px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+  #scrollTopBtn {
+    position: fixed; bottom: 30px; right: 30px; z-index: 999;
+    width: 44px; height: 44px; border-radius: 50%; border: none;
+    background: #1a1a2e; color: #fff; font-size: 20px; cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+    display: none; align-items: center; justify-content: center;
+    transition: opacity 0.2s;
+  }
+  #scrollTopBtn:hover { background: #16213e; }
+  @media (max-width: 768px) { #scrollTopBtn { bottom: 16px; right: 16px; width: 40px; height: 40px; font-size: 18px; } }
+  @media (max-width: 768px) {
+    body { padding: 16px 10px; }
+    .header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .header h1 { font-size: 18px; }
+    .filters { flex-direction: column; gap: 6px; padding: 10px 12px; }
+    .filters label { margin-top: 2px; }
+    .filters select, .filters input { width: 100%; }
+    .filters input[type="text"] { width: 100% !important; }
+    #clearFiltersBtn { margin-left: 0 !important; width: 100%; }
+    table, thead, tbody, th, td, tr { display: block; }
+    thead { display: none; }
+    tr { margin-bottom: 12px; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden; }
+    td { padding: 8px 12px; border: none; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    td:last-child { border-bottom: none; }
+    td::before { content: attr(data-label); font-weight: 600; color: #555; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 8px; flex-shrink: 0; }
+    td:first-child { display: none; }
+    td[colspan] { display: block; text-align: center; }
+    .name-cell { max-width: none; }
+    .pagination { flex-direction: column; gap: 8px; }
+    .pagination > div:first-child { width: 100%; justify-content: center; }
+    .pagination > div:last-child { width: 100%; justify-content: center; flex-wrap: wrap; }
+    .header a[target="_blank"] { margin-left: 0 !important; align-self: flex-start; }
+    .table-wrap { border-radius: 8px; }
+    .table-scroll { max-height: none; }
+  }
   .filters {
     display: flex;
     gap: 10px;
@@ -178,6 +213,7 @@
 </head>
 <body>
 <div id="root"></div>
+<button id="scrollTopBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="Scroll to top">&#8593;</button>
 <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
 <script>
@@ -300,15 +336,15 @@ function App() {
       const badgeClass = item.saleOrRent === 'Rent' ? 'badge-rent' : 'badge-sale';
       return h('tr', { key: item.id },
         h('td', { style: { color: '#888', fontSize: '12px', width: '32px' } }, (safePage - 1) * PER_PAGE + i + 1),
-        h('td', { className: 'name-cell', title: item.title }, esc(item.title)),
-        h('td', null, esc(item.clientName)),
-        h('td', null, esc(item.clientPhone)),
-        h('td', null, esc(item.propertyType)),
-        h('td', null,
+        h('td', { 'data-label': 'Property', className: 'name-cell', title: item.title }, esc(item.title)),
+        h('td', { 'data-label': 'Client' }, esc(item.clientName)),
+        h('td', { 'data-label': 'Phone' }, esc(item.clientPhone)),
+        h('td', { 'data-label': 'Type' }, esc(item.propertyType)),
+        h('td', { 'data-label': 'Sale/Rent' },
           h('span', { className: badgeClass }, esc(item.saleOrRent)),
         ),
-        h('td', null, esc(item.assignedToName)),
-        h('td', null,
+        h('td', { 'data-label': 'Responsible' }, esc(item.assignedToName)),
+        h('td', { 'data-label': 'Action' },
           h('button', {
             className: 'pdf-btn',
             onClick: () => window.open('/property/' + item.id, '_blank'),
@@ -401,6 +437,11 @@ function App() {
 }
 
 createRoot(document.getElementById('root')).render(h(App));
+
+var scrollBtn = document.getElementById('scrollTopBtn');
+window.addEventListener('scroll', function() {
+  scrollBtn.style.display = window.scrollY > 300 ? 'flex' : 'none';
+});
 </script>
 </body>
 </html>
