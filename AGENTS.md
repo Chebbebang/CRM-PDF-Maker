@@ -40,7 +40,7 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Entity type ID `1032` (property custom item). Field IDs hardcoded in `fetchBxPage` + `/property/:id` handler
 - Price format: `AMOUNT|CURRENCY` pipe-separated string (constant `PRICE_SEPARATOR`)
 - Property type, bedroom, sale/rent mappings are hardcoded lookup objects
-- User names fetched from `user.get` and cached in-memory
+- User names fetched from `user.get` and cached in-memory; missing users resolved individually via `resolveUserName`
 - Community, subcommunity, and area resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
 - Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `DEFAULT_FEATURES`, etc.)
 
@@ -53,6 +53,7 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
 - Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background
+- Page 2 left section: equal padding (`3em 2.5em`) centers content; feature rows and list items have `0.7em` bottom margin for spacing; bullet list uses `list-style-position: outside` with `1.5em` left padding
 
 ## Mobile responsiveness
 
@@ -69,6 +70,8 @@ Desktop `.filters` has a professional elevated design:
 - Clear All button styled in app's dark `#1a1a2e` theme
 
 Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. Plot Size range inputs are combined into a single row. The mobile modal has an "Apply" header button and a "Clear All" footer action.
+
+Number inputs (`type="number"`) have their up/down spinner buttons hidden via CSS (`-webkit-appearance: none` / `-moz-appearance: textfield`).
 
 ## Important conventions
 

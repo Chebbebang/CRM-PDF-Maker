@@ -182,6 +182,17 @@
     font-size: 12px;
     min-height: 34px;
   }
+  .filters input[type="number"]::-webkit-outer-spin-button,
+  .filters input[type="number"]::-webkit-inner-spin-button,
+  .filter-modal input[type="number"]::-webkit-outer-spin-button,
+  .filter-modal input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .filters input[type="number"],
+  .filter-modal input[type="number"] {
+    -moz-appearance: textfield;
+  }
   @media (max-width: 768px) {
     #scrollTopBtn { bottom: 16px; right: 16px; width: 40px; height: 40px; font-size: 18px; }
     body { padding: 16px 10px; }
