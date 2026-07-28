@@ -18,7 +18,7 @@ Create `.env`:
 
 ```
 API_URL_ENDPOINT="https://your-domain.bitrix24.com/rest/USER_ID/WEBHOOK/"
-PORT=3007
+PORT=3008
 ```
 
 ## Routes
