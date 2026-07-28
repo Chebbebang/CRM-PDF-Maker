@@ -429,6 +429,34 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .pdf-loader .spinner { width: 48px; height: 48px; border: 4px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .pdf-loader p { color: #fff; font-size: 14px; font-weight: 400; font-family: 'Montserrat', Arial, sans-serif; }
+@media (max-width: 768px) {
+  .controls { top: 0; right: 0; left: 0; border-radius: 0; flex-direction: row; flex-wrap: wrap; gap: 4px; min-width: 0; padding: 8px 10px; justify-content: center; }
+  .controls button { width: auto; flex: 1; min-width: 80px; font-size: 12px; padding: 8px 6px; }
+  .controls .btn-pdf { display: block; }
+  .edit-badge { top: 60px; left: 50%; transform: translateX(-50%); font-size: 10px; padding: 4px 12px; }
+  .preview-wrap { width: 100%; margin: 60px auto 10px; box-shadow: none; }
+  .page { width: 100%; height: auto; aspect-ratio: 297 / 210; }
+  .page.edit-mode { height: auto; min-height: auto; aspect-ratio: unset; }
+  .hero-title { font-size: 10pt; letter-spacing: 2px; padding: 0 1em; bottom: 8%; }
+  .container { flex-direction: column; width: 100%; height: auto; }
+  .left__two { width: 100%; height: auto; padding: 1.5em 1.2em; justify-content: flex-start; }
+  .right__two { width: 100%; height: 200px; }
+  .p__details { font-size: 11pt; letter-spacing: 4px; margin-bottom: 1em; }
+  .feature img { width: 20px; }
+  .feature p { font-size: 13px; }
+  .list__container li { font-size: 12px; }
+  .price { font-size: 15pt; }
+  .edit-input { width: 80px; }
+  .edit-input-num { width: 50px; }
+  .edit-title-input { font-size: 11pt; letter-spacing: 2px; }
+  .edit-gallery-page { padding: 1em; }
+  .gallery-item { width: 140px; height: 105px; }
+  .content__fourth, .contact-page, .content_gallery { width: 100%; aspect-ratio: 297 / 210; }
+  .footer { left: 1.5em; bottom: 1em; }
+  .footer img { width: 32px; }
+  .upload-btn-wrap { top: 4px; left: 4px; padding: 6px 10px; }
+  .upload-btn-wrap label { font-size: 10px; padding: 4px 10px; }
+}
 @media print {
   .pdf-loader { display: none !important; }
   @page { size: A4 landscape; margin: 0; }

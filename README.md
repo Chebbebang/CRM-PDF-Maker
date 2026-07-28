@@ -40,6 +40,13 @@ PORT=3007
 - Gallery: upload, reorder (drag + ◀▶), hide/show, delete
 - Click **Save as PDF** to generate and download the PDF via Puppeteer
 
+## Mobile
+
+Both the listing and detail pages are responsive with `@media (max-width: 768px)` breakpoints:
+- **Listing**: table converts to card layout with data labels; filters and pagination stack vertically
+- **Detail**: preview scales to screen width; layout stacks vertically; controls go full-width; pages preserve A4 aspect ratio
+- **Scroll-to-top** button appears after scrolling down on the listing page
+
 ## Docker
 
 ```bash

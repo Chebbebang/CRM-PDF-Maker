@@ -9,6 +9,8 @@ npm run dev     # nodemon server.js (auto-restart)
 
 Port resolution: `.env` → `PORT` (currently `3008`) → code fallback `4000`. Docker port `3007`.
 
+Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
+
 ## Routes
 
 | Method | Path | Description |
@@ -23,13 +25,15 @@ Port resolution: `.env` → `PORT` (currently `3008`) → code fallback `4000`. 
 
 ## Architecture
 
-Single-file Express app (`server.js` — 1008 lines). Two templates embedded as string constants:
+Single-file Express app (`server.js` — 1011 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
 - **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
 `index.html` (listing) uses **React 18 via `https://esm.sh/react@18`** — no bundler, no npm frontend build.
 
 `/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '50mb' })` configured for large base64 image payloads.
+
+`postinstall` script stubs Puppeteer Chromium download — Chromium is actually downloaded by Puppeteer on first `require` during `npm install`.
 
 ## Bitrix24 integration
 
@@ -47,9 +51,16 @@ Single-file Express app (`server.js` — 1008 lines). Two templates embedded as 
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
 - Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background
 
+## Mobile responsiveness
+
+Both `index.html` and `DETAIL_TEMPLATE` have `@media (max-width: 768px)` breakpoints. On mobile:
+- `index.html`: table converts to card layout (thead hidden, `tr` as cards, `td` rows with `data-label` labels). Filters and pagination stack vertically
+- `DETAIL_TEMPLATE`: `.preview-wrap` fills screen width, `.container` stacks vertically (left→top, right→bottom), controls bar goes full-width at top, pages use `aspect-ratio: 297/210` to scale down while preserving layout
+
 ## Important conventions
 
 - **ES modules** (`"type": "module"`) — use `import`/`export`, not `require`
+- **Express 5** — `req.query` returns `URLSearchParams`-like object, `app.listen` returns a Promise; verify middleware compatibility before adding
 - **No lint, typecheck, or tests** — no commands exist
 - Puppeteer downloads Chromium on first `npm install` (via `puppeteer` npm package)
 - `/backup/` contains old version — not relevant for development
