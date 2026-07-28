@@ -107,7 +107,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", 'https://esm.sh'],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://esm.sh', 'https://unpkg.com'],
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
       imgSrc: ["'self'", 'data:', 'https:'],
@@ -928,11 +928,14 @@ function downloadPdf() {
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
+    a.target = '_blank';
     a.download = 'property.pdf';
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(function() {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 400);
   })
   .catch(function(err) {
     alert('Failed to generate PDF: ' + err.message);

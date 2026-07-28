@@ -53,4 +53,4 @@ Single-file Express app (`server.js` — 1008 lines). Two templates embedded as 
 - **No lint, typecheck, or tests** — no commands exist
 - Puppeteer downloads Chromium on first `npm install` (via `puppeteer` npm package)
 - `/backup/` contains old version — not relevant for development
-- Helmet CSP allows `'unsafe-inline'` scripts, `https://esm.sh` for React CDN, `https:` fonts
+- Helmet CSP allows `'unsafe-inline'` scripts, `https://esm.sh` and `https://unpkg.com` for React CDN, `https:` fonts
