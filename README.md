@@ -18,7 +18,7 @@ Create `.env`:
 
 ```
 API_URL_ENDPOINT="https://your-domain.bitrix24.com/rest/USER_ID/WEBHOOK/"
-PORT=3007
+PORT=3008
 ```
 
 ## Routes
@@ -39,6 +39,12 @@ PORT=3007
 - Left section scrollable in edit mode when content overflows
 - Gallery: upload, reorder (drag + ◀▶), hide/show, delete
 - Click **Save as PDF** to generate and download the PDF via Puppeteer
+
+## Filters
+
+Desktop filter bar has a professional elevated design with grouped label+control pairs, uniform control heights, and rounded container. On mobile, filters open as a bottom-sheet modal.
+
+Properties can be filtered by: Sale/Rent, Property Type, Bedroom, Bathroom, Community, Sub-Community, Area, Plot Size range, Responsible person, and free-text Search.
 
 ## Mobile
 

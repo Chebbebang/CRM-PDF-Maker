@@ -121,20 +121,74 @@
     transition: opacity 0.2s;
   }
   #scrollTopBtn:hover { background: #16213e; }
-  @media (max-width: 768px) { #scrollTopBtn { bottom: 16px; right: 16px; width: 40px; height: 40px; font-size: 18px; } }
+  .filter-toggle-btn {
+    display: none;
+    width: 100%;
+    padding: 12px;
+    background: #1a1a2e;
+    color: #fff;
+    border: none;
+    border-radius: 0;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+  }
+  .filters {
+    display: flex;
+    gap: 16px;
+    padding: 14px 20px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    align-items: center;
+    flex-wrap: wrap;
+    border-radius: 8px;
+    margin-bottom: 4px;
+  }
+  .filters .filter-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .filters .filter-group label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #555;
+    white-space: nowrap;
+  }
+  .filters .filter-group-clear {
+    margin-left: auto;
+  }
+  .filters .plot-size-range {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .filters select {
+    padding: 5px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 12px;
+    background: #fff;
+    cursor: pointer;
+    min-height: 34px;
+  }
+  .filters input {
+    padding: 5px 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 12px;
+    min-height: 34px;
+  }
   @media (max-width: 768px) {
+    #scrollTopBtn { bottom: 16px; right: 16px; width: 40px; height: 40px; font-size: 18px; }
     body { padding: 16px 10px; }
     .header { flex-direction: column; align-items: flex-start; gap: 8px; }
     .header h1 { font-size: 18px; }
-    .filters { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 6px 6px; padding: 10px 12px; align-items: center; }
-    .filters select, .filters input { width: 100% !important; min-width: 0; }
-    .filters select { font-size: 12px; padding: 4px 6px; }
-    .filters label { font-size: 11px; white-space: nowrap; }
-    .filters > :nth-child(5) { grid-column: 1; grid-row: 2; }
-    .filters > :nth-child(6) { grid-column: 2; grid-row: 2; }
-    .filters > :nth-child(7) { grid-column: 3; grid-row: 2; }
-    .filters > :nth-child(8) { grid-column: 4; grid-row: 2; }
-    .filters > :nth-child(9) { grid-column: 1 / -1; grid-row: 3; }
+    .filters { display: none; }
+    .filter-toggle-btn { display: flex; }
     table, thead, tbody, th, td, tr { display: block; }
     thead { display: none; }
     tr { margin-bottom: 12px; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden; }
@@ -151,29 +205,94 @@
     .table-wrap { border-radius: 8px; }
     .table-scroll { max-height: none; }
   }
-  .filters {
-    display: flex;
-    gap: 10px;
-    padding: 12px 14px;
-    background: #fafafa;
-    border-bottom: 1px solid #eee;
-    align-items: center;
-    flex-wrap: wrap;
+  .filter-modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(0,0,0,0.5);
+    align-items: flex-end;
+    justify-content: center;
   }
-  .filters label { font-size: 12px; font-weight: 600; color: #555; }
-  .filters select {
-    padding: 5px 10px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    font-size: 12px;
+  .filter-modal-overlay.open {
+    display: flex;
+  }
+  .filter-modal {
+    width: 100%;
+    max-height: 80vh;
     background: #fff;
+    border-radius: 16px 16px 0 0;
+    padding: 20px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .filter-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 600;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #eee;
+  }
+  .filter-modal-close {
+    background: none;
+    border: none;
+    font-size: 22px;
+    cursor: pointer;
+    color: #888;
+    padding: 0 4px;
+  }
+  .filter-modal .filter-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .filter-modal .filter-row label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #555;
+  }
+  .filter-modal .filter-row select,
+  .filter-modal .filter-row input {
+    padding: 8px 10px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 13px;
+    background: #fff;
+  }
+  .filter-modal .plot-size-range {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .filter-modal .plot-size-range input {
+    flex: 1;
+    width: auto;
+  }
+  .filter-modal .modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  .filter-modal .modal-actions button {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
-  .filters input {
-    padding: 5px 10px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    font-size: 12px;
+  .filter-modal .modal-actions .btn-apply {
+    background: #1a1a2e;
+    color: #fff;
+  }
+  .filter-modal .modal-actions .btn-clear {
+    background: #eee;
+    color: #555;
   }
   .pagination {
     display: flex;
@@ -238,7 +357,15 @@ function App() {
   const [propType, setPropType] = useState('all');
   const [person, setPerson] = useState('all');
   const [search, setSearch] = useState('');
+  const [bedroom, setBedroom] = useState('all');
+  const [bathroom, setBathroom] = useState('all');
+  const [community, setCommunity] = useState('all');
+  const [subcommunity, setSubcommunity] = useState('all');
+  const [area, setArea] = useState('all');
+  const [plotSizeMin, setPlotSizeMin] = useState('');
+  const [plotSizeMax, setPlotSizeMax] = useState('');
   const [page, setPage] = useState(1);
+  const [showFilterModal, setShowFilterModal] = useState(false);
 
   useEffect(() => {
     fetch('/api/listings')
@@ -255,22 +382,33 @@ function App() {
 
   const types = useMemo(() => [...new Set(allItems.map(i => i.propertyType).filter(Boolean))].sort(), [allItems]);
   const persons = useMemo(() => [...new Set(allItems.map(i => i.assignedToName).filter(Boolean))].sort(), [allItems]);
+  const bedrooms = useMemo(() => [...new Set(allItems.map(i => i.bedrooms).filter(Boolean))].sort((a,b) => { if (a === 'Retail') return -1; if (b === 'Retail') return 1; if (a === 'Studio') return -1; if (b === 'Studio') return 1; return Number(a) - Number(b); }), [allItems]);
+  const bathrooms = useMemo(() => [...new Set(allItems.map(i => i.bathrooms).filter(Boolean))].sort((a,b) => Number(a) - Number(b)), [allItems]);
+  const communities = useMemo(() => [...new Set(allItems.map(i => i.community).filter(Boolean))].sort(), [allItems]);
+  const subcommunities = useMemo(() => [...new Set(allItems.map(i => i.subcommunity).filter(Boolean))].sort(), [allItems]);
+  const areas = useMemo(() => [...new Set(allItems.map(i => i.area).filter(Boolean))].sort(), [allItems]);
 
   const filtered = useMemo(() => {
     let r = allItems;
     if (saleRent !== 'all') r = r.filter(i => i.saleOrRent === saleRent);
     if (propType !== 'all') r = r.filter(i => i.propertyType === propType);
     if (person !== 'all') r = r.filter(i => i.assignedToName === person);
+    if (bedroom !== 'all') r = r.filter(i => i.bedrooms === bedroom);
+    if (bathroom !== 'all') r = r.filter(i => i.bathrooms === bathroom);
+    if (community !== 'all') r = r.filter(i => i.community === community);
+    if (subcommunity !== 'all') r = r.filter(i => i.subcommunity === subcommunity);
+    if (area !== 'all') r = r.filter(i => i.area === area);
+    if (plotSizeMin) r = r.filter(i => Number(i.bua) >= Number(plotSizeMin));
+    if (plotSizeMax) r = r.filter(i => Number(i.bua) <= Number(plotSizeMax));
     if (search) {
       const s = search.toLowerCase();
       r = r.filter(i =>
         i.title.toLowerCase().includes(s) ||
-        i.clientName.toLowerCase().includes(s) ||
-        i.clientPhone.includes(s)
+        i.assignedToName.toLowerCase().includes(s)
       );
     }
     return r;
-  }, [allItems, saleRent, propType, person, search]);
+  }, [allItems, saleRent, propType, person, search, bedroom, bathroom, community, subcommunity, area, plotSizeMin, plotSizeMax]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safePage = Math.min(page, totalPages);
@@ -298,6 +436,13 @@ function App() {
     setPropType('all');
     setPerson('all');
     setSearch('');
+    setBedroom('all');
+    setBathroom('all');
+    setCommunity('all');
+    setSubcommunity('all');
+    setArea('all');
+    setPlotSizeMin('');
+    setPlotSizeMax('');
     setPage(1);
   };
 
@@ -324,7 +469,7 @@ function App() {
   const renderTbody = () => {
     if (loading) {
       return h('tr', null,
-        h('td', { colSpan: 8, className: 'loading' },
+        h('td', { colSpan: 12, className: 'loading' },
           h('div', { className: 'spinner' }),
           h('br'),
           'Loading listings...',
@@ -333,7 +478,7 @@ function App() {
     }
     if (pageItems.length === 0) {
       return h('tr', null,
-        h('td', { colSpan: 8, className: 'loading' }, 'No items match the current filters.'),
+        h('td', { colSpan: 12, className: 'loading' }, 'No items match the current filters.'),
       );
     }
     return pageItems.map((item, i) => {
@@ -341,8 +486,12 @@ function App() {
       return h('tr', { key: item.id },
         h('td', { style: { color: '#888', fontSize: '12px', width: '32px' } }, (safePage - 1) * PER_PAGE + i + 1),
         h('td', { 'data-label': 'Property', className: 'name-cell', title: item.title }, esc(item.title)),
-        h('td', { 'data-label': 'Client' }, esc(item.clientName)),
-        h('td', { 'data-label': 'Phone' }, esc(item.clientPhone)),
+        h('td', { 'data-label': 'Bedroom' }, esc(item.bedrooms)),
+        h('td', { 'data-label': 'Bathroom' }, esc(item.bathrooms)),
+        h('td', { 'data-label': 'Plot Size' }, (item.bua && Number(item.bua) > 0 ? Number(item.bua).toLocaleString() + ' sqft' : '')),
+        h('td', { 'data-label': 'Community' }, esc(item.community)),
+        h('td', { 'data-label': 'Sub-Community' }, esc(item.subcommunity)),
+        h('td', { 'data-label': 'Area' }, esc(item.area)),
         h('td', { 'data-label': 'Type' }, esc(item.propertyType)),
         h('td', { 'data-label': 'Sale/Rent' },
           h('span', { className: badgeClass }, esc(item.saleOrRent)),
@@ -358,50 +507,154 @@ function App() {
     });
   };
 
+  const renderFilters = (isModal) => {
+    const items = [
+      h('label', { htmlFor: 'saleRentFilter' }, 'Sale/Rent:'),
+      h('select', { id: 'saleRentFilter', value: saleRent, onChange: changeFilter(setSaleRent) },
+        h('option', { value: 'all' }, 'All'),
+        h('option', { value: 'Sale' }, 'Sale'),
+        h('option', { value: 'Rent' }, 'Rent'),
+      ),
+      h('label', { htmlFor: 'typeFilter' }, 'Property Type:'),
+      h('select', { id: 'typeFilter', value: propType, onChange: changeFilter(setPropType) },
+        h('option', { value: 'all' }, 'All'),
+        types.map(t => h('option', { key: t, value: t }, t)),
+      ),
+      h('label', { htmlFor: 'bedroomFilter' }, 'Bedroom:'),
+      h('select', { id: 'bedroomFilter', value: bedroom, onChange: changeFilter(setBedroom) },
+        h('option', { value: 'all' }, 'All'),
+        bedrooms.map(b => h('option', { key: b, value: b }, b)),
+      ),
+      h('label', { htmlFor: 'bathroomFilter' }, 'Bathroom:'),
+      h('select', { id: 'bathroomFilter', value: bathroom, onChange: changeFilter(setBathroom) },
+        h('option', { value: 'all' }, 'All'),
+        bathrooms.map(b => h('option', { key: b, value: b }, b)),
+      ),
+      h('label', { htmlFor: 'communityFilter' }, 'Community:'),
+      h('select', { id: 'communityFilter', value: community, onChange: changeFilter(setCommunity) },
+        h('option', { value: 'all' }, 'All'),
+        communities.map(c => h('option', { key: c, value: c }, c)),
+      ),
+      h('label', { htmlFor: 'subcommunityFilter' }, 'Sub-Community:'),
+      h('select', { id: 'subcommunityFilter', value: subcommunity, onChange: changeFilter(setSubcommunity) },
+        h('option', { value: 'all' }, 'All'),
+        subcommunities.map(s => h('option', { key: s, value: s }, s)),
+      ),
+      h('label', { htmlFor: 'areaFilter' }, 'Area:'),
+      h('select', { id: 'areaFilter', value: area, onChange: changeFilter(setArea) },
+        h('option', { value: 'all' }, 'All'),
+        areas.map(a => h('option', { key: a, value: a }, a)),
+      ),
+      h('label', { htmlFor: 'plotSizeMin' }, 'Plot Size:'),
+      h('input', {
+        type: 'number', id: 'plotSizeMin', value: plotSizeMin,
+        placeholder: 'Min',
+        style: { width: '80px' },
+        onChange: (e) => { setPlotSizeMin(e.target.value); setPage(1); },
+      }),
+      h('span', { style: { fontSize: '12px', color: '#888' } }, 'to'),
+      h('input', {
+        type: 'number', id: 'plotSizeMax', value: plotSizeMax,
+        placeholder: 'Max',
+        style: { width: '80px' },
+        onChange: (e) => { setPlotSizeMax(e.target.value); setPage(1); },
+      }),
+      h('label', { htmlFor: 'personFilter' }, 'Responsible:'),
+      h('select', { id: 'personFilter', value: person, onChange: changeFilter(setPerson) },
+        h('option', { value: 'all' }, 'All'),
+        persons.map(p => h('option', { key: p, value: p }, p)),
+      ),
+      h('label', { htmlFor: 'searchInput' }, 'Search:'),
+      h('input', {
+        type: 'text', id: 'searchInput', value: search,
+        placeholder: 'Search property or responsible...',
+        style: { width: '200px' },
+        onChange: changeFilter(setSearch),
+      }),
+      h('button', {
+        id: 'clearFiltersBtn',
+        style: { padding: '6px 16px', background: '#1a1a2e', border: 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', color: '#fff', fontWeight: 500, whiteSpace: 'nowrap' },
+        onClick: clearFilters,
+      }, 'Clear All Filters'),
+    ];
+    if (isModal) {
+      return items.map((el, i) => {
+        if (el?.type === 'label' && el?.props?.htmlFor !== 'plotSizeMin') {
+          return h('div', { key: i, className: 'filter-row' }, el, items[i + 1]);
+        }
+        if (el?.type === 'input' && el?.props?.placeholder === 'Min') {
+          return h('div', { key: i, className: 'filter-row' },
+            h('label', { style: { fontWeight: 'bold' } }, 'Plot Size:'),
+            h('div', { className: 'plot-size-range' }, el, items[i + 1], items[i + 2]),
+          );
+        }
+        if (el?.type === 'span' || (el?.type === 'input' && el?.props?.placeholder === 'Max')) return null;
+        if (el?.type === 'button') return null;
+        return null;
+      });
+    }
+    return items.map((el, i) => {
+      if (el?.type === 'label' && el?.props?.htmlFor !== 'plotSizeMin') {
+        return h('div', { key: i, className: 'filter-group' }, el, items[i + 1]);
+      }
+      if (el?.type === 'input' && el?.props?.placeholder === 'Min') {
+        return h('div', { key: i, className: 'filter-group' },
+          h('label', null, 'Plot Size:'),
+          h('div', { className: 'plot-size-range' }, el, items[i + 1], items[i + 2]),
+        );
+      }
+      if (el?.type === 'span' || (el?.type === 'input' && el?.props?.placeholder === 'Max')) return null;
+      if (el?.type === 'button') {
+        return h('div', { key: i, className: 'filter-group filter-group-clear' }, el);
+      }
+      return null;
+    });
+  };
+
+  const filterToggleBtn = h('button', {
+    className: 'filter-toggle-btn',
+    onClick: () => setShowFilterModal(true),
+  }, '\u2AF6 Filters');
+
+  const desktopFilters = h('div', { className: 'filters' }, renderFilters(false));
+
+  const filterModal = h('div', {
+    className: 'filter-modal-overlay' + (showFilterModal ? ' open' : ''),
+    onClick: (e) => { if (e.target === e.currentTarget) setShowFilterModal(false); },
+  },
+    h('div', { className: 'filter-modal' },
+      h('div', { className: 'filter-modal-header' },
+        h('span', null, 'Filters'),
+        h('button', { className: 'filter-modal-close', onClick: () => setShowFilterModal(false) }, '\u2715'),
+      ),
+      renderFilters(true),
+      h('div', { className: 'modal-actions' },
+        h('button', { className: 'btn-apply', onClick: () => setShowFilterModal(false) }, 'Apply'),
+        h('button', { className: 'btn-clear', onClick: () => { clearFilters(); setShowFilterModal(false); } }, 'Clear All'),
+      ),
+    ),
+  );
+
   return h('div', null,
     h('div', { className: 'header' },
       h('h1', null, 'CRM Property Inventory'),
       tutorialBtn,
     ),
     h('div', { className: 'table-wrap' },
-      h('div', { className: 'filters' },
-        h('label', { htmlFor: 'saleRentFilter' }, 'Sale/Rent:'),
-        h('select', { id: 'saleRentFilter', value: saleRent, onChange: changeFilter(setSaleRent) },
-          h('option', { value: 'all' }, 'All'),
-          h('option', { value: 'Sale' }, 'Sale'),
-          h('option', { value: 'Rent' }, 'Rent'),
-        ),
-        h('label', { htmlFor: 'typeFilter' }, 'Property Type:'),
-        h('select', { id: 'typeFilter', value: propType, onChange: changeFilter(setPropType) },
-          h('option', { value: 'all' }, 'All'),
-          types.map(t => h('option', { key: t, value: t }, t)),
-        ),
-        h('label', { htmlFor: 'personFilter' }, 'Responsible:'),
-        h('select', { id: 'personFilter', value: person, onChange: changeFilter(setPerson) },
-          h('option', { value: 'all' }, 'All'),
-          persons.map(p => h('option', { key: p, value: p }, p)),
-        ),
-        h('label', { htmlFor: 'searchInput' }, 'Search:'),
-        h('input', {
-          type: 'text', id: 'searchInput', value: search,
-          placeholder: 'Search name or client...',
-          style: { width: '200px' },
-          onChange: changeFilter(setSearch),
-        }),
-        h('button', {
-          id: 'clearFiltersBtn',
-          style: { marginLeft: 'auto', padding: '5px 14px', background: '#eee', border: '1px solid #ddd', borderRadius: '4px', fontSize: '12px', cursor: 'pointer', color: '#555' },
-          onClick: clearFilters,
-        }, 'Clear All Filters'),
-      ),
+      filterToggleBtn,
+      desktopFilters,
       h('div', { className: 'table-scroll' },
         h('table', null,
           h('thead', null,
             h('tr', null,
               h('th', { style: { width: '32px' } }, '#'),
               h('th', null, 'Property Name'),
-              h('th', null, 'Client Name'),
-              h('th', null, 'Client Phone'),
+              h('th', null, 'Bedroom'),
+              h('th', null, 'Bathroom'),
+              h('th', null, 'Plot Size'),
+              h('th', null, 'Community'),
+              h('th', null, 'Sub-Community'),
+              h('th', null, 'Area'),
               h('th', null, 'Property Type'),
               h('th', null, 'Sale / Rent'),
               h('th', null, 'Responsible Person'),
@@ -437,6 +690,7 @@ function App() {
         ),
       ),
     ),
+    filterModal,
   );
 }
 

@@ -25,7 +25,7 @@ Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
 
 ## Architecture
 
-Single-file Express app (`server.js` — 1011 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
+Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
 - **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
@@ -38,15 +38,18 @@ Single-file Express app (`server.js` — 1011 lines). Uses **Express 5** (`expre
 ## Bitrix24 integration
 
 - Entity type ID `1032` (property custom item). Field IDs hardcoded in `fetchBxPage` + `/property/:id` handler
-- Price format: `AMOUNT|CURRENCY` pipe-separated string
+- Price format: `AMOUNT|CURRENCY` pipe-separated string (constant `PRICE_SEPARATOR`)
 - Property type, bedroom, sale/rent mappings are hardcoded lookup objects
 - User names fetched from `user.get` and cached in-memory
+- Community, subcommunity, and area resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
+- Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `DEFAULT_FEATURES`, etc.)
 
 ## PDF generation
 
 - Puppeteer singleton, lazily launched, reused. `browser.on('disconnected')` nulls reference
-- Options: A4 landscape, `printBackground: true`, zero margins, 1s font-load delay
-- Default features (14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
+- PDF generation extracted to reusable `generatePdfBuffer(html)` helper — used by both `GET /api/pdf/:id` and `POST /api/pdf`
+- Options: A4 landscape, `printBackground: true`, zero margins, 1s font-load delay (constant `FONT_LOAD_DELAY`)
+- Default features array is a module-level constant (`DEFAULT_FEATURES`, 14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
 - Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
 - Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background
@@ -57,6 +60,16 @@ Both `index.html` and `DETAIL_TEMPLATE` have `@media (max-width: 768px)` breakpo
 - `index.html`: table converts to card layout (thead hidden, `tr` as cards, `td` rows with `data-label` labels). Filters and pagination stack vertically
 - `DETAIL_TEMPLATE`: `.preview-wrap` fills screen width, `.container` stacks vertically (left→top, right→bottom), controls bar goes full-width at top, pages use `aspect-ratio: 297/210` to scale down while preserving layout
 
+## Desktop filter bar
+
+Desktop `.filters` has a professional elevated design:
+- White background with subtle `box-shadow`, rounded corners (`border-radius: 8px`)
+- Label+control pairs grouped into `.filter-group` containers with consistent spacing
+- Uniform `min-height: 34px` on all selects and inputs
+- Clear All button styled in app's dark `#1a1a2e` theme
+
+Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. Plot Size range inputs are combined into a single row. The mobile modal has an "Apply" header button and a "Clear All" footer action.
+
 ## Important conventions
 
 - **ES modules** (`"type": "module"`) — use `import`/`export`, not `require`
@@ -65,3 +78,4 @@ Both `index.html` and `DETAIL_TEMPLATE` have `@media (max-width: 768px)` breakpo
 - Puppeteer downloads Chromium on first `npm install` (via `puppeteer` npm package)
 - `/backup/` contains old version — not relevant for development
 - Helmet CSP allows `'unsafe-inline'` scripts, `https://esm.sh` and `https://unpkg.com` for React CDN, `https:` fonts
+- `server` variable exported from `app.listen` for clean shutdown in SIGINT/SIGTERM handlers
