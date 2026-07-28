@@ -11,11 +11,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProduction = process.env.NODE_ENV === 'production';
 const API_URL = process.env.API_URL_ENDPOINT;
 
+const ENTITY_TYPE_ID = 1032;
+const CATEGORY_RENT = 57;
+const PDF_PAGE_SIZE = 50;
+const API_TIMEOUT = 15000;
+const API_LONG_TIMEOUT = 30000;
+const FONT_LOAD_DELAY = 1000;
+const RATE_LIMIT_MAX = 30;
+const MAX_BODY_SIZE = '50mb';
+const PRICE_SEPARATOR = '|';
+const DEFAULT_FEATURES = [
+  'Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central Ac',
+  'Covered Parking', 'Shared Pool', 'Pets Allowed', 'Security',
+  'Shared Spa', 'Shared Gym', 'Childrens Play Area', 'Lobby In Building',
+  'Childrens Pool', 'View Of Landmark',
+];
+
 let usersCache = null;
 
 async function getUsers() {
   if (usersCache) return usersCache;
-  const res = await axios.post(`${API_URL}user.get`, {}, { timeout: 15000 });
+  const res = await axios.post(`${API_URL}user.get`, {}, { timeout: API_TIMEOUT });
   const map = {};
   for (const u of res.data.result || []) {
     const name = `${u.NAME || ''} ${u.LAST_NAME || ''}`.trim();
@@ -30,7 +46,7 @@ async function resolveUserName(userId) {
   const map = await getUsers();
   if (map[userId]) return map[userId];
   try {
-    const res = await axios.get(`${API_URL}user.get`, { params: { ID: userId }, timeout: 30000 });
+    const res = await axios.get(`${API_URL}user.get`, { params: { ID: userId }, timeout: API_LONG_TIMEOUT });
     const u = res.data?.result?.[0];
     if (u) {
       const name = `${u.NAME || ''} ${u.LAST_NAME || ''}`.trim();
@@ -54,33 +70,71 @@ const BEDROOM_MAP = {
 
 const SALE_RENT_MAP = { 13605: 'Sale', 13607: 'Rent' };
 
+const AREA_MAP = {
+  '13645': 'Al Furjan', '10691': 'Meydan', '10693': 'Downtown', '10695': 'Emaar Beach Front',
+  '10697': 'Business Bay', '10699': 'Damac Hills 1', '10701': 'Dubai South', '10703': 'Palm Jumeirah',
+  '10705': 'City Walk', '10707': 'Damac Hills 2', '10709': 'Dubai Marina', '10711': 'Dubai Hills',
+  '10713': 'Dubai Creek Harbour', '10715': 'Jumeirah Beach Residences', '10717': 'JVC', '10719': 'JLT',
+  '10721': 'Jumeirah Garden City', '10723': 'Sheikh Zayed Road', '10725': 'DIFC', '10727': 'Madinat Jumeirah Living',
+  '10729': 'Dubai Harbour', '10731': 'Bluewaters', '10733': 'Al Jaddaf', '10735': 'Umm Suqeim',
+  '10737': 'Barsha South', '10739': 'Dubai Studio City', '13639': 'The Springs', '13647': 'Arabian Ranches',
+};
+
+let parentEntityCache = {};
+
+async function resolveParentEntity(entityTypeId, ids) {
+  const cacheKey = `e${entityTypeId}`;
+  if (!parentEntityCache[cacheKey]) parentEntityCache[cacheKey] = {};
+  const uncached = ids.filter(id => id && !parentEntityCache[cacheKey][id]);
+  if (uncached.length > 0) {
+    for (const id of uncached) {
+      try {
+        const res = await axios.get(`${API_URL}crm.item.get?entityTypeId=${entityTypeId}&id=${id}`, { timeout: API_TIMEOUT });
+        const item = res.data?.result?.item;
+        parentEntityCache[cacheKey][id] = item?.title || `ID ${id}`;
+      } catch (e) {
+        console.error(`Failed to resolve entity ${entityTypeId}/${id}: ${e.message}`);
+        parentEntityCache[cacheKey][id] = `ID ${id}`;
+      }
+    }
+  }
+  return ids.map(id => parentEntityCache[cacheKey][id] || '');
+}
+
 async function fetchBxPage(start = 0) {
-  const res = await axios.post(`${API_URL}crm.item.list?entityTypeId=1032&start=${start}`, {
+  const res = await axios.post(`${API_URL}crm.item.list?entityTypeId=${ENTITY_TYPE_ID}&start=${start}`, {
     select: [
       'id', 'title', 'categoryId', 'assignedById', 'createdTime',
       'ufCrm9_1755521860', 'ufCrm9_1755522258', 'ufCrm9_1739781164039',
       'ufCrm9_1739875470040', 'ufCrm10_1725972362', 'ufCrm10_1725613911',
       'ufCrm6_1724863930215', 'ufCrm9_1774514481', 'ufCrm9_1775474470',
+      'parentId1052', 'parentId1056', 'ufCrm10_1725613799',
     ],
     order: { id: 'DESC' },
-  }, { timeout: 30000 });
+  }, { timeout: API_LONG_TIMEOUT });
 
   const items = res.data?.result?.items || [];
-  const uniqueUserIds = [...new Set(items.map(i => i.assignedById).filter(Boolean))];
-  for (const uid of uniqueUserIds) await resolveUserName(uid);
   const users = await getUsers();
+
+  const uniqueCommunityIds = [...new Set(items.map(i => i.parentId1052).filter(Boolean))];
+  await resolveParentEntity(1052, uniqueCommunityIds);
+  const uniqueSubcommunityIds = [...new Set(items.map(i => i.parentId1056).filter(Boolean))];
+  await resolveParentEntity(1056, uniqueSubcommunityIds);
 
   return items.map(item => ({
     id: item.id,
     title: item.title || '',
     clientName: item.ufCrm9_1755521860 || '',
     clientPhone: item.ufCrm9_1755522258 || '',
-    saleOrRent: SALE_RENT_MAP[item.ufCrm9_1775474470] || (item.categoryId === 57 ? 'Rent' : 'Sale'),
+    saleOrRent: SALE_RENT_MAP[item.ufCrm9_1775474470] || (item.categoryId === CATEGORY_RENT ? 'Rent' : 'Sale'),
     bedrooms: BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '',
     bathrooms: item.ufCrm10_1725972362 || '',
     price: item.ufCrm9_1739781164039 || '',
     bua: item.ufCrm9_1774514481 || '',
     propertyType: PROPERTY_TYPE_MAP[item.ufCrm10_1725613911] || '',
+    community: parentEntityCache['e1052']?.[item.parentId1052] || '',
+    subcommunity: parentEntityCache['e1056']?.[item.parentId1056] || '',
+    area: AREA_MAP[String(item.ufCrm10_1725613799)] || '',
     assignedToName: users[item.assignedById] || `User ${item.assignedById}`,
     assignedById: item.assignedById,
     createdTime: item.createdTime,
@@ -94,13 +148,14 @@ async function fetchAllItems() {
   for (;;) {
     const items = await fetchBxPage(start);
     allItems = allItems.concat(items);
-    if (items.length < 50) break;
-    start += 50;
+    if (items.length < PDF_PAGE_SIZE) break;
+    start += PDF_PAGE_SIZE;
   }
   return allItems;
 }
 
 const app = express();
+let server;
 
 app.set('trust proxy', 1);
 
@@ -122,11 +177,11 @@ app.use(helmet({
   },
 }));
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({ limit: MAX_BODY_SIZE }));
 
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 30,
+  max: RATE_LIMIT_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later.' },
@@ -176,8 +231,26 @@ async function shutdown() {
   if (browser) { await browser.close().catch(() => {}); browser = null; }
 }
 
-process.on('SIGINT', async () => { await shutdown(); process.exit(0); });
-process.on('SIGTERM', async () => { await shutdown(); process.exit(0); });
+async function generatePdfBuffer(html) {
+  const br = await getBrowser();
+  const page = await br.newPage();
+  await page.setViewport({ width: 1123, height: 794 });
+  await page.setContent(html, { waitUntil: 'load', timeout: API_TIMEOUT });
+  await new Promise(r => setTimeout(r, FONT_LOAD_DELAY));
+
+  const pdfBuffer = await page.pdf({
+    format: 'A4',
+    landscape: true,
+    printBackground: true,
+    margin: { top: 0, right: 0, bottom: 0, left: 0 },
+  });
+
+  await page.close().catch(() => {});
+  return pdfBuffer;
+}
+
+process.on('SIGINT', async () => { await shutdown(); await new Promise(r => server.close(r)); process.exit(0); });
+process.on('SIGTERM', async () => { await shutdown(); await new Promise(r => server.close(r)); process.exit(0); });
 
 app.get('/api/pdf/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
@@ -185,7 +258,7 @@ app.get('/api/pdf/:id', async (req, res) => {
 
   let bxRes;
   try {
-    bxRes = await axios.get(`${API_URL}crm.item.get?entityTypeId=1032&id=${id}`, { timeout: 15000 });
+    bxRes = await axios.get(`${API_URL}crm.item.get?entityTypeId=${ENTITY_TYPE_ID}&id=${id}`, { timeout: API_TIMEOUT });
   } catch (e) {
     console.error('Bitrix24 API error:', e.message);
     return res.status(502).send('Failed to fetch property data.');
@@ -195,39 +268,26 @@ app.get('/api/pdf/:id', async (req, res) => {
   if (!item) return res.status(404).send('Item not found.');
 
   const priceRaw = item.ufCrm9_1739781164039 || '';
-  const priceParts = priceRaw.split('|');
+  const priceParts = priceRaw.split(PRICE_SEPARATOR);
   const priceDisplay = priceParts[0] ? `AED ${Number(priceParts[0]).toLocaleString()}` : 'Price Upon Request';
   const bedrooms = BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '';
   const bathrooms = item.ufCrm10_1725972362 || '';
   const saleOrRent = item.ufCrm9_1775474470 === 13607 ? 'Rent' : 'Sale';
+  const featuresHtml = DEFAULT_FEATURES.map(f => `<li>${f}</li>`).join('');
 
   let html = PDF_TEMPLATE;
   html = html.replace('__TITLE__', (item.title || '').toUpperCase());
   html = html.replace('__BEDROOMS__', bedrooms === 'Retail' || bedrooms === 'Studio' ? bedrooms : `${bedrooms} ${Number(bedrooms) <= 1 ? 'Bedroom' : 'Bedrooms'}`);
   html = html.replace('__BATHROOMS__', bathrooms ? `${Number(bathrooms).toLocaleString()} ${Number(bathrooms) <= 1 ? 'Bathroom' : 'Bathrooms'}` : '');
   html = html.replace('__SIZE__', item.ufCrm9_1774514481 ? `${Number(item.ufCrm9_1774514481).toLocaleString()} sqft` : '');
-  html = html.replace('__FEATURES__', ['Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central AC', 'Covered Parking', 'Shared Pool', 'Security', 'Shared Gym', 'Childrens Play Area'].map(f => `<li>${f}</li>`).join(''));
+  html = html.replace('__FEATURES__', featuresHtml);
   html = html.replace('__PRICE_LABEL__', saleOrRent === 'Rent' ? 'RENTAL PRICE:' : 'SELLING PRICE:');
   html = html.replace('__PRICE__', priceDisplay);
   html = html.replace('__MAIN_IMAGE__', '');
   html = html.replace('<head>', `<head><base href="http://localhost:${PORT}">`);
 
   try {
-    const br = await getBrowser();
-    const page = await br.newPage();
-    await page.setViewport({ width: 1123, height: 794 });
-    await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
-    await new Promise(r => setTimeout(r, 1000));
-
-    const pdfBuffer = await page.pdf({
-      format: 'A4',
-      landscape: true,
-      printBackground: true,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 },
-    });
-
-    await page.close().catch(() => {});
-
+    const pdfBuffer = await generatePdfBuffer(html);
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', `attachment; filename="property-${id}.pdf"`);
     res.send(pdfBuffer);
@@ -256,8 +316,8 @@ app.post('/api/pdf', async (req, res) => {
       : '';
     const sizeLabel = sizeNum ? `${sizeNum} sqft` : '';
     const featuresHtml = (data.features || [])
-      .filter(function(f) { return !f.hidden; })
-      .map(function(f) { return '<li>' + f.text + '</li>'; })
+      .filter(f => !f.hidden)
+      .map(f => '<li>' + f.text + '</li>')
       .join('');
 
     const mainImageHtml = data.mainImage
@@ -265,8 +325,8 @@ app.post('/api/pdf', async (req, res) => {
       : '';
 
     const galleryHtml = (data.galleryImages || [])
-      .filter(function(g) { return !g.hidden; })
-      .map(function(g) {
+      .filter(g => !g.hidden)
+      .map(g => {
         return '<div class="page content_gallery" style="background:#000;position:relative;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact;">'
           + '<img src="' + g.src + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />'
           + '<div class="footer"><img src="/asset/logo.png" alt="" /></div>'
@@ -286,21 +346,7 @@ app.post('/api/pdf', async (req, res) => {
     html = html.replace('__GALLERY__', galleryHtml);
     html = html.replace('<head>', '<head><base href="http://localhost:' + PORT + '">');
 
-    const br = await getBrowser();
-    const page = await br.newPage();
-    await page.setViewport({ width: 1123, height: 794 });
-    await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
-    await new Promise(function(r) { setTimeout(r, 1000); });
-
-    const pdfBuffer = await page.pdf({
-      format: 'A4',
-      landscape: true,
-      printBackground: true,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 },
-    });
-
-    await page.close().catch(function() {});
-
+    const pdfBuffer = await generatePdfBuffer(html);
     res.set('Content-Type', 'application/pdf');
     res.set('Content-Disposition', 'attachment; filename="property.pdf"');
     res.send(pdfBuffer);
@@ -316,7 +362,7 @@ app.get('/property/:id', async (req, res) => {
 
   let bxRes;
   try {
-    bxRes = await axios.get(`${API_URL}crm.item.get?entityTypeId=1032&id=${id}`, { timeout: 15000 });
+    bxRes = await axios.get(`${API_URL}crm.item.get?entityTypeId=${ENTITY_TYPE_ID}&id=${id}`, { timeout: API_TIMEOUT });
   } catch (e) {
     console.error('Bitrix24 API error:', e.message);
     return res.status(502).send('Failed to fetch property data.');
@@ -326,7 +372,7 @@ app.get('/property/:id', async (req, res) => {
   if (!item) return res.status(404).send('Item not found.');
 
   const priceRaw = item.ufCrm9_1739781164039 || '';
-  const priceParts = priceRaw.split('|');
+  const priceParts = priceRaw.split(PRICE_SEPARATOR);
   const priceVal = priceParts[0] ? Number(priceParts[0]).toLocaleString() : 'Price Upon Request';
   const bedrooms = BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '0';
   const bathrooms = String(item.ufCrm10_1725972362 || '0');
@@ -334,13 +380,7 @@ app.get('/property/:id', async (req, res) => {
   const saleOrRent = item.ufCrm9_1775474470 === 13607 ? 'Rent' : 'Sale';
   const priceLabel = saleOrRent === 'Rent' ? 'RENTAL PRICE:' : 'SELLING PRICE:';
   const priceDisplay = priceParts[0] ? `AED ${Number(priceParts[0]).toLocaleString()}` : 'Price Upon Request';
-  const defaultFeatures = [
-    'Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central Ac',
-    'Covered Parking', 'Shared Pool', 'Pets Allowed', 'Security',
-    'Shared Spa', 'Shared Gym', 'Childrens Play Area', 'Lobby In Building',
-    'Childrens Pool', 'View Of Landmark',
-  ];
-  const featuresWithDefault = defaultFeatures.map(f => ({ text: f, hidden: false, isDefault: true }));
+  const featuresWithDefault = DEFAULT_FEATURES.map(f => ({ text: f, hidden: false, isDefault: true }));
 
   let html = DETAIL_TEMPLATE;
   html = html.replace('__TITLE__', (item.title || '').toUpperCase());
@@ -933,7 +973,6 @@ function downloadPdf() {
   var btn = document.getElementById('pdfBtn');
   var loader = document.getElementById('pdfLoader');
   loader.classList.add('show');
-  var visibleFeatures = features.filter(function(f) { return !f.hidden; });
   var payload = {
     title: document.getElementById('heroTitle').textContent.trim(),
     bedrooms: document.getElementById('bedNum').textContent.trim(),
@@ -1036,6 +1075,6 @@ __GALLERY__
 </body>
 </html>`;
 
-app.listen(PORT, () => {
+server = app.listen(PORT, () => {
   console.log(`Server running at http://localhost:${PORT}`);
 });
