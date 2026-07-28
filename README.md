@@ -23,17 +23,21 @@ PORT=3007
 
 ## Routes
 
-| Route | Description |
-|---|---|
-| `GET /` | Property listing with filters, pagination |
-| `GET /property/:id` | Detail page with inline editing + Save as PDF |
-| `GET /api/listings` | JSON of all Bitrix24 items (paginated) |
-| `GET /api/pdf/:id` | Returns A4 landscape PDF via Puppeteer |
-| `GET /api/config` | Returns Bitrix24 domain |
+| Method | Route | Description |
+|--------|-------|-------------|
+| GET | `/` | Property listing with filters, pagination |
+| GET | `/property/:id` | Detail page with inline editing + Save as PDF |
+| GET | `/api/listings` | JSON of all Bitrix24 items (paginated) |
+| GET | `/api/pdf/:id` | Fetch from BX24, generate PDF via Puppeteer |
+| POST | `/api/pdf` | Accept client-side edits, generate PDF via Puppeteer |
+| GET | `/api/config` | Returns Bitrix24 domain |
 
 ## Detail Page
 
-- Click **Edit** to toggle inline editing (title, bedroom/bathroom/size numbers, price, features list, image upload)
+- Click **Edit** to toggle inline editing (title, bedroom/bathroom/size numbers, price, features list, image upload, gallery)
+- Features limited to **20 total** (14 defaults + 6 custom). Add button disables at limit
+- Left section scrollable in edit mode when content overflows
+- Gallery: upload, reorder (drag + ◀▶), hide/show, delete
 - Click **Save as PDF** to generate and download the PDF via Puppeteer
 
 ## Docker

@@ -107,7 +107,7 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", 'https://esm.sh'],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://esm.sh', 'https://unpkg.com'],
       scriptSrcAttr: ["'unsafe-inline'"],
       styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
       imgSrc: ["'self'", 'data:', 'https:'],
@@ -259,7 +259,7 @@ app.post('/api/pdf', async (req, res) => {
       .join('');
 
     const mainImageHtml = data.mainImage
-      ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><img src="' + data.mainImage + '" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" /></div>'
+      ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;"><img src="' + data.mainImage + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>'
       : '';
 
     const galleryHtml = (data.galleryImages || [])
@@ -390,6 +390,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .preview-wrap { width: 297mm; margin: 20px auto; box-shadow: 0 4px 24px rgba(0,0,0,0.2); }
 .page { width: 297mm; height: 210mm; position: relative; overflow: hidden; }
 .page.edit-mode { height: auto; min-height: 210mm; overflow: visible; }
+.edit-mode .left__two { overflow-y: auto; justify-content: flex-start; }
 .hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 14pt; letter-spacing: 4px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 2em; line-height: 1.6; word-wrap: break-word; overflow-wrap: break-word; }
 .container { display: flex; width: 297mm; height: 210mm; }
@@ -619,8 +620,12 @@ function renderFeatures() {
   if (editMode) {
     var addBtn = document.createElement('button');
     addBtn.className = 'add-btn';
-    addBtn.textContent = '+ Add Feature';
-    addBtn.onclick = function() { features.push({ text: 'New Feature', hidden: false, isDefault: false }); renderFeatures(); };
+    var atLimit = features.length >= 20;
+    addBtn.textContent = atLimit ? 'Max 20 features' : '+ Add Feature';
+    addBtn.disabled = atLimit;
+    addBtn.style.opacity = atLimit ? 0.5 : 1;
+    addBtn.style.cursor = atLimit ? 'not-allowed' : 'pointer';
+    addBtn.onclick = function() { if (features.length < 20) { features.push({ text: 'New Feature', hidden: false, isDefault: false }); renderFeatures(); } };
     zone.appendChild(addBtn);
   }
 }
@@ -923,11 +928,14 @@ function downloadPdf() {
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
+    a.target = '_blank';
     a.download = 'property.pdf';
     document.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setTimeout(function() {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 400);
   })
   .catch(function(err) {
     alert('Failed to generate PDF: ' + err.message);
@@ -959,7 +967,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #000; wid
 .container { display: flex; width: 297mm; height: 210mm; background: #fff; }
 .left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 5.5em; display: flex; flex-direction: column; justify-content: center; }
 .right__two { width: 60%; height: 210mm; background: #000; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; overflow: hidden; position: relative; }
-.right__two img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.right__two img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
 .feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
 .feature img { width: 26px; height: auto; }
