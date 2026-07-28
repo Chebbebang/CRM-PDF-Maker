@@ -23,7 +23,7 @@ Port resolution: `.env` → `PORT` (currently `3008`) → code fallback `4000`. 
 
 ## Architecture
 
-Single-file Express app (`server.js` — 1003 lines). Two templates embedded as string constants:
+Single-file Express app (`server.js` — 1008 lines). Two templates embedded as string constants:
 - **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
@@ -43,6 +43,9 @@ Single-file Express app (`server.js` — 1003 lines). Two templates embedded as 
 - Puppeteer singleton, lazily launched, reused. `browser.on('disconnected')` nulls reference
 - Options: A4 landscape, `printBackground: true`, zero margins, 1s font-load delay
 - Default features (14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
+- Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
+- Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
+- Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background
 
 ## Important conventions
 
@@ -50,4 +53,4 @@ Single-file Express app (`server.js` — 1003 lines). Two templates embedded as 
 - **No lint, typecheck, or tests** — no commands exist
 - Puppeteer downloads Chromium on first `npm install` (via `puppeteer` npm package)
 - `/backup/` contains old version — not relevant for development
-- Helmet CSP allows `'unsafe-inline'` scripts, `https://esm.sh` for React CDN, `https:` fonts
+- Helmet CSP allows `'unsafe-inline'` scripts, `https://esm.sh` and `https://unpkg.com` for React CDN, `https:` fonts
