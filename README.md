@@ -44,7 +44,9 @@ PORT=3008
 
 Desktop filter bar has a professional elevated design with grouped label+control pairs, uniform control heights, and rounded container. On mobile, filters open as a bottom-sheet modal.
 
-Properties can be filtered by: Sale/Rent, Property Type, Bedroom, Bathroom, Community, Sub-Community, Area, Plot Size range, Responsible person, and free-text Search.
+Properties can be filtered by: Sale/Rent, Property Type, Bedroom, Bathroom, Community, Sub-Community, Responsible person (resolved to full name), and free-text Search.
+
+A **How to Use** button opens a modal with clickable FAQ items and a video tutorial link.
 
 ## Mobile
 
@@ -58,6 +60,12 @@ Both the listing and detail pages are responsive with `@media (max-width: 768px)
 ```bash
 docker compose up -d
 ```
+
+## PDF Output
+
+The generated PDF has two content pages plus gallery/contact pages:
+- **Page 1**: Hero image with property title overlay
+- **Page 2**: Split layout — left section shows Property Details (bedroom, bathroom, size icons with sqft for numeric values, features list, price), right section shows main image. Left padding is balanced for centered appearance; feature rows and list items have generous spacing
 
 ## Tech
 

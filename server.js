@@ -70,16 +70,6 @@ const BEDROOM_MAP = {
 
 const SALE_RENT_MAP = { 13605: 'Sale', 13607: 'Rent' };
 
-const AREA_MAP = {
-  '13645': 'Al Furjan', '10691': 'Meydan', '10693': 'Downtown', '10695': 'Emaar Beach Front',
-  '10697': 'Business Bay', '10699': 'Damac Hills 1', '10701': 'Dubai South', '10703': 'Palm Jumeirah',
-  '10705': 'City Walk', '10707': 'Damac Hills 2', '10709': 'Dubai Marina', '10711': 'Dubai Hills',
-  '10713': 'Dubai Creek Harbour', '10715': 'Jumeirah Beach Residences', '10717': 'JVC', '10719': 'JLT',
-  '10721': 'Jumeirah Garden City', '10723': 'Sheikh Zayed Road', '10725': 'DIFC', '10727': 'Madinat Jumeirah Living',
-  '10729': 'Dubai Harbour', '10731': 'Bluewaters', '10733': 'Al Jaddaf', '10735': 'Umm Suqeim',
-  '10737': 'Barsha South', '10739': 'Dubai Studio City', '13639': 'The Springs', '13647': 'Arabian Ranches',
-};
-
 let parentEntityCache = {};
 
 async function resolveParentEntity(entityTypeId, ids) {
@@ -116,6 +106,11 @@ async function fetchBxPage(start = 0) {
   const items = res.data?.result?.items || [];
   const users = await getUsers();
 
+  const uniqueUserIds = [...new Set(items.map(i => i.assignedById).filter(Boolean))];
+  for (const uid of uniqueUserIds) {
+    if (!users[uid]) await resolveUserName(uid);
+  }
+
   const uniqueCommunityIds = [...new Set(items.map(i => i.parentId1052).filter(Boolean))];
   await resolveParentEntity(1052, uniqueCommunityIds);
   const uniqueSubcommunityIds = [...new Set(items.map(i => i.parentId1056).filter(Boolean))];
@@ -130,11 +125,9 @@ async function fetchBxPage(start = 0) {
     bedrooms: BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '',
     bathrooms: item.ufCrm10_1725972362 || '',
     price: item.ufCrm9_1739781164039 || '',
-    bua: item.ufCrm9_1774514481 || '',
     propertyType: PROPERTY_TYPE_MAP[item.ufCrm10_1725613911] || '',
     community: parentEntityCache['e1052']?.[item.parentId1052] || '',
     subcommunity: parentEntityCache['e1056']?.[item.parentId1056] || '',
-    area: AREA_MAP[String(item.ufCrm10_1725613799)] || '',
     assignedToName: users[item.assignedById] || `User ${item.assignedById}`,
     assignedById: item.assignedById,
     createdTime: item.createdTime,
@@ -279,7 +272,10 @@ app.get('/api/pdf/:id', async (req, res) => {
   html = html.replace('__TITLE__', (item.title || '').toUpperCase());
   html = html.replace('__BEDROOMS__', bedrooms === 'Retail' || bedrooms === 'Studio' ? bedrooms : `${bedrooms} ${Number(bedrooms) <= 1 ? 'Bedroom' : 'Bedrooms'}`);
   html = html.replace('__BATHROOMS__', bathrooms ? `${Number(bathrooms).toLocaleString()} ${Number(bathrooms) <= 1 ? 'Bathroom' : 'Bathrooms'}` : '');
-  html = html.replace('__SIZE__', item.ufCrm9_1774514481 ? `${Number(item.ufCrm9_1774514481).toLocaleString()} sqft` : '');
+  const sizeVal = String(item.ufCrm9_1774514481 || '');
+  const cleanSize = sizeVal.replace(/,/g, '');
+  const isNum = cleanSize && !isNaN(Number(cleanSize));
+  html = html.replace('__SIZE__', sizeVal ? (isNum ? `${Number(cleanSize).toLocaleString()} sqft` : sizeVal) : '');
   html = html.replace('__FEATURES__', featuresHtml);
   html = html.replace('__PRICE_LABEL__', saleOrRent === 'Rent' ? 'RENTAL PRICE:' : 'SELLING PRICE:');
   html = html.replace('__PRICE__', priceDisplay);
@@ -314,7 +310,7 @@ app.post('/api/pdf', async (req, res) => {
     const bathroomLabel = bathrooms
       ? `${Number(bathrooms).toLocaleString()} ${Number(bathrooms) <= 1 ? 'Bathroom' : 'Bathrooms'}`
       : '';
-    const sizeLabel = sizeNum ? `${sizeNum} sqft` : '';
+    const sizeLabel = sizeNum ? (isNaN(Number(sizeNum)) ? sizeNum : `${sizeNum} sqft`) : '';
     const featuresHtml = (data.features || [])
       .filter(f => !f.hidden)
       .map(f => '<li>' + f.text + '</li>')
@@ -376,7 +372,10 @@ app.get('/property/:id', async (req, res) => {
   const priceVal = priceParts[0] ? Number(priceParts[0]).toLocaleString() : 'Price Upon Request';
   const bedrooms = BEDROOM_MAP[item.ufCrm6_1724863930215?.[0]] || item.ufCrm6_1724863930215?.[0] || '0';
   const bathrooms = String(item.ufCrm10_1725972362 || '0');
-  const sizeNum = item.ufCrm9_1774514481 ? Number(item.ufCrm9_1774514481).toLocaleString() : '0';
+  const rawSize = String(item.ufCrm9_1774514481 || '');
+  const cleanSize = rawSize.replace(/,/g, '');
+  const isNum = cleanSize && !isNaN(Number(cleanSize));
+  const sizeNum = rawSize ? (isNum ? `${Number(cleanSize).toLocaleString()} sqft` : rawSize) : '0 sqft';
   const saleOrRent = item.ufCrm9_1775474470 === 13607 ? 'Rent' : 'Sale';
   const priceLabel = saleOrRent === 'Rent' ? 'RENTAL PRICE:' : 'SELLING PRICE:';
   const priceDisplay = priceParts[0] ? `AED ${Number(priceParts[0]).toLocaleString()}` : 'Price Upon Request';
@@ -520,7 +519,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
   .footer { position: absolute; bottom: 1.5em; left: 3.5em; }
   .footer img { width: 45px; }
   .hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 14pt; letter-spacing: 4px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 2em; line-height: 1.6; word-wrap: break-word; overflow-wrap: break-word; }
-  .feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
+.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.5em; }
   .feature img { width: 26px; height: auto; }
   .feature p { font-size: 15px; font-weight: 300; }
   .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
@@ -549,7 +548,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
     <p class="p__details">Property Details</p>
     <div class="feature"><img src="/asset/bedroom.png" alt="" /><p><span id="bedNum">__BEDROOM_NUM__</span> <span id="bedLabel"></span></p></div>
     <div class="feature"><img src="/asset/bathroom.png" alt="" /><p><span id="bathNum">__BATHROOM_NUM__</span> <span id="bathLabel"></span></p></div>
-    <div class="feature"><img src="/asset/plotsize.png" alt="" /><p><span id="sizeNum">__SIZE_NUM__</span> sqft</p></div>
+    <div class="feature"><img src="/asset/plotsize.png" alt="" /><p><span id="sizeNum">__SIZE_NUM__</span></p></div>
     <div class="list__container">
       <div id="featuresList"></div>
       <div id="addFeatureZone"></div>
@@ -1034,15 +1033,15 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #000; wid
 .hero-page { background: #000 url('/asset/hero.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 16pt; letter-spacing: 6px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 3em; line-height: 1.6; }
 .container { display: flex; width: 297mm; height: 210mm; background: #fff; }
-.left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 5.5em; display: flex; flex-direction: column; justify-content: center; }
+.left__two { width: 40%; height: 210mm; padding: 3em 2.5em 3em 4em; display: flex; flex-direction: column; justify-content: center; }
 .right__two { width: 60%; height: 210mm; background: #000; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; overflow: hidden; position: relative; }
 .right__two img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
-.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
+.feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.7em; }
 .feature img { width: 26px; height: auto; }
 .feature p { font-size: 15px; font-weight: 300; }
-.list__container { margin-top: 0.4em; padding-left: 24px; list-style-position: inside; }
-.list__container li { font-size: 13px; font-weight: 300; margin-bottom: 0.15em; }
+.list__container { margin-top: 0.4em; padding-left: 1.5em; list-style-position: outside; }
+.list__container li { font-size: 13px; font-weight: 300; margin-bottom: 0.7em; padding: 1px 0; }
 .selling__price { margin: 1em 0 0.15em; font-size: 12px; font-weight: 300; letter-spacing: 1px; }
 .price { font-size: 18pt; font-weight: 400; }
 .content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

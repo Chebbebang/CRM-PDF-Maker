@@ -40,8 +40,8 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Entity type ID `1032` (property custom item). Field IDs hardcoded in `fetchBxPage` + `/property/:id` handler
 - Price format: `AMOUNT|CURRENCY` pipe-separated string (constant `PRICE_SEPARATOR`)
 - Property type, bedroom, sale/rent mappings are hardcoded lookup objects
-- User names fetched from `user.get` and cached in-memory
-- Community, subcommunity, and area resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
+- User names fetched from `user.get` and cached in-memory; missing users resolved individually via `resolveUserName`
+- Community and subcommunity resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
 - Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `DEFAULT_FEATURES`, etc.)
 
 ## PDF generation
@@ -53,12 +53,17 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
 - Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background
+- Page 2 left section: equal padding (`3em 2.5em`) centers content; feature rows and list items have `0.7em` bottom margin for spacing; bullet list uses `list-style-position: outside` with `1.5em` left padding
 
 ## Mobile responsiveness
 
 Both `index.html` and `DETAIL_TEMPLATE` have `@media (max-width: 768px)` breakpoints. On mobile:
 - `index.html`: table converts to card layout (thead hidden, `tr` as cards, `td` rows with `data-label` labels). Filters and pagination stack vertically
 - `DETAIL_TEMPLATE`: `.preview-wrap` fills screen width, `.container` stacks vertically (left→top, right→bottom), controls bar goes full-width at top, pages use `aspect-ratio: 297/210` to scale down while preserving layout
+
+## FAQ modal
+
+The "How to Use" button in the header opens a modal with clickable FAQ items (accordion-style, toggling answers on click) and a "Watch Video Tutorial" button that opens a Scribehow video in a new tab. Reuses the `filter-modal-overlay` CSS classes.
 
 ## Desktop filter bar
 
@@ -68,7 +73,7 @@ Desktop `.filters` has a professional elevated design:
 - Uniform `min-height: 34px` on all selects and inputs
 - Clear All button styled in app's dark `#1a1a2e` theme
 
-Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. Plot Size range inputs are combined into a single row. The mobile modal has an "Apply" header button and a "Clear All" footer action.
+Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. The mobile modal has an "Apply" header button and a "Clear All" footer action.
 
 ## Important conventions
 
