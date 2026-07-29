@@ -161,11 +161,6 @@
   .filters .filter-group-clear {
     margin-left: auto;
   }
-  .filters .plot-size-range {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-  }
   .filters select {
     padding: 5px 10px;
     border: 1px solid #ddd;
@@ -274,15 +269,6 @@
     font-size: 13px;
     background: #fff;
   }
-  .filter-modal .plot-size-range {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-  .filter-modal .plot-size-range input {
-    flex: 1;
-    width: auto;
-  }
   .filter-modal .modal-actions {
     display: flex;
     gap: 8px;
@@ -372,9 +358,6 @@ function App() {
   const [bathroom, setBathroom] = useState('all');
   const [community, setCommunity] = useState('all');
   const [subcommunity, setSubcommunity] = useState('all');
-  const [area, setArea] = useState('all');
-  const [plotSizeMin, setPlotSizeMin] = useState('');
-  const [plotSizeMax, setPlotSizeMax] = useState('');
   const [page, setPage] = useState(1);
   const [showFilterModal, setShowFilterModal] = useState(false);
 
@@ -397,8 +380,6 @@ function App() {
   const bathrooms = useMemo(() => [...new Set(allItems.map(i => i.bathrooms).filter(Boolean))].sort((a,b) => Number(a) - Number(b)), [allItems]);
   const communities = useMemo(() => [...new Set(allItems.map(i => i.community).filter(Boolean))].sort(), [allItems]);
   const subcommunities = useMemo(() => [...new Set(allItems.map(i => i.subcommunity).filter(Boolean))].sort(), [allItems]);
-  const areas = useMemo(() => [...new Set(allItems.map(i => i.area).filter(Boolean))].sort(), [allItems]);
-
   const filtered = useMemo(() => {
     let r = allItems;
     if (saleRent !== 'all') r = r.filter(i => i.saleOrRent === saleRent);
@@ -408,9 +389,6 @@ function App() {
     if (bathroom !== 'all') r = r.filter(i => i.bathrooms === bathroom);
     if (community !== 'all') r = r.filter(i => i.community === community);
     if (subcommunity !== 'all') r = r.filter(i => i.subcommunity === subcommunity);
-    if (area !== 'all') r = r.filter(i => i.area === area);
-    if (plotSizeMin) r = r.filter(i => Number(i.bua) >= Number(plotSizeMin));
-    if (plotSizeMax) r = r.filter(i => Number(i.bua) <= Number(plotSizeMax));
     if (search) {
       const s = search.toLowerCase();
       r = r.filter(i =>
@@ -419,7 +397,7 @@ function App() {
       );
     }
     return r;
-  }, [allItems, saleRent, propType, person, search, bedroom, bathroom, community, subcommunity, area, plotSizeMin, plotSizeMax]);
+  }, [allItems, saleRent, propType, person, search, bedroom, bathroom, community, subcommunity]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const safePage = Math.min(page, totalPages);
@@ -451,9 +429,6 @@ function App() {
     setBathroom('all');
     setCommunity('all');
     setSubcommunity('all');
-    setArea('all');
-    setPlotSizeMin('');
-    setPlotSizeMax('');
     setPage(1);
   };
 
@@ -480,7 +455,7 @@ function App() {
   const renderTbody = () => {
     if (loading) {
       return h('tr', null,
-        h('td', { colSpan: 12, className: 'loading' },
+        h('td', { colSpan: 10, className: 'loading' },
           h('div', { className: 'spinner' }),
           h('br'),
           'Loading listings...',
@@ -489,7 +464,7 @@ function App() {
     }
     if (pageItems.length === 0) {
       return h('tr', null,
-        h('td', { colSpan: 12, className: 'loading' }, 'No items match the current filters.'),
+        h('td', { colSpan: 10, className: 'loading' }, 'No items match the current filters.'),
       );
     }
     return pageItems.map((item, i) => {
@@ -499,10 +474,8 @@ function App() {
         h('td', { 'data-label': 'Property', className: 'name-cell', title: item.title }, esc(item.title)),
         h('td', { 'data-label': 'Bedroom' }, esc(item.bedrooms)),
         h('td', { 'data-label': 'Bathroom' }, esc(item.bathrooms)),
-        h('td', { 'data-label': 'Plot Size' }, (item.bua && Number(item.bua) > 0 ? Number(item.bua).toLocaleString() + ' sqft' : '')),
         h('td', { 'data-label': 'Community' }, esc(item.community)),
         h('td', { 'data-label': 'Sub-Community' }, esc(item.subcommunity)),
-        h('td', { 'data-label': 'Area' }, esc(item.area)),
         h('td', { 'data-label': 'Type' }, esc(item.propertyType)),
         h('td', { 'data-label': 'Sale/Rent' },
           h('span', { className: badgeClass }, esc(item.saleOrRent)),
@@ -551,25 +524,6 @@ function App() {
         h('option', { value: 'all' }, 'All'),
         subcommunities.map(s => h('option', { key: s, value: s }, s)),
       ),
-      h('label', { htmlFor: 'areaFilter' }, 'Area:'),
-      h('select', { id: 'areaFilter', value: area, onChange: changeFilter(setArea) },
-        h('option', { value: 'all' }, 'All'),
-        areas.map(a => h('option', { key: a, value: a }, a)),
-      ),
-      h('label', { htmlFor: 'plotSizeMin' }, 'Plot Size:'),
-      h('input', {
-        type: 'number', id: 'plotSizeMin', value: plotSizeMin,
-        placeholder: 'Min',
-        style: { width: '80px' },
-        onChange: (e) => { setPlotSizeMin(e.target.value); setPage(1); },
-      }),
-      h('span', { style: { fontSize: '12px', color: '#888' } }, 'to'),
-      h('input', {
-        type: 'number', id: 'plotSizeMax', value: plotSizeMax,
-        placeholder: 'Max',
-        style: { width: '80px' },
-        onChange: (e) => { setPlotSizeMax(e.target.value); setPage(1); },
-      }),
       h('label', { htmlFor: 'personFilter' }, 'Responsible:'),
       h('select', { id: 'personFilter', value: person, onChange: changeFilter(setPerson) },
         h('option', { value: 'all' }, 'All'),
@@ -590,34 +544,13 @@ function App() {
     ];
     if (isModal) {
       return items.map((el, i) => {
-        if (el?.type === 'label' && el?.props?.htmlFor !== 'plotSizeMin') {
-          return h('div', { key: i, className: 'filter-row' }, el, items[i + 1]);
-        }
-        if (el?.type === 'input' && el?.props?.placeholder === 'Min') {
-          return h('div', { key: i, className: 'filter-row' },
-            h('label', { style: { fontWeight: 'bold' } }, 'Plot Size:'),
-            h('div', { className: 'plot-size-range' }, el, items[i + 1], items[i + 2]),
-          );
-        }
-        if (el?.type === 'span' || (el?.type === 'input' && el?.props?.placeholder === 'Max')) return null;
-        if (el?.type === 'button') return null;
+        if (el?.type === 'label') return h('div', { key: i, className: 'filter-row' }, el, items[i + 1]);
         return null;
       });
     }
     return items.map((el, i) => {
-      if (el?.type === 'label' && el?.props?.htmlFor !== 'plotSizeMin') {
-        return h('div', { key: i, className: 'filter-group' }, el, items[i + 1]);
-      }
-      if (el?.type === 'input' && el?.props?.placeholder === 'Min') {
-        return h('div', { key: i, className: 'filter-group' },
-          h('label', null, 'Plot Size:'),
-          h('div', { className: 'plot-size-range' }, el, items[i + 1], items[i + 2]),
-        );
-      }
-      if (el?.type === 'span' || (el?.type === 'input' && el?.props?.placeholder === 'Max')) return null;
-      if (el?.type === 'button') {
-        return h('div', { key: i, className: 'filter-group filter-group-clear' }, el);
-      }
+      if (el?.type === 'label') return h('div', { key: i, className: 'filter-group' }, el, items[i + 1]);
+      if (el?.type === 'button') return h('div', { key: i, className: 'filter-group filter-group-clear' }, el);
       return null;
     });
   };
@@ -662,10 +595,8 @@ function App() {
               h('th', null, 'Property Name'),
               h('th', null, 'Bedroom'),
               h('th', null, 'Bathroom'),
-              h('th', null, 'Plot Size'),
               h('th', null, 'Community'),
               h('th', null, 'Sub-Community'),
-              h('th', null, 'Area'),
               h('th', null, 'Property Type'),
               h('th', null, 'Sale / Rent'),
               h('th', null, 'Responsible Person'),

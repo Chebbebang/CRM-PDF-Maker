@@ -41,7 +41,7 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Price format: `AMOUNT|CURRENCY` pipe-separated string (constant `PRICE_SEPARATOR`)
 - Property type, bedroom, sale/rent mappings are hardcoded lookup objects
 - User names fetched from `user.get` and cached in-memory; missing users resolved individually via `resolveUserName`
-- Community, subcommunity, and area resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
+- Community and subcommunity resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
 - Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `DEFAULT_FEATURES`, etc.)
 
 ## PDF generation
@@ -69,9 +69,7 @@ Desktop `.filters` has a professional elevated design:
 - Uniform `min-height: 34px` on all selects and inputs
 - Clear All button styled in app's dark `#1a1a2e` theme
 
-Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. Plot Size range inputs are combined into a single row. The mobile modal has an "Apply" header button and a "Clear All" footer action.
-
-Number inputs (`type="number"`) have their up/down spinner buttons hidden via CSS (`-webkit-appearance: none` / `-moz-appearance: textfield`).
+Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. The mobile modal has an "Apply" header button and a "Clear All" footer action.
 
 ## Important conventions
 
