@@ -737,7 +737,9 @@ function cancelEdit() {
   editMode = false;
   document.getElementById('editBadge').style.display = 'none';
   document.getElementById('editBtn').textContent = 'Edit';
+  document.getElementById('editBtn').style.background = '#1a1a2e';
   document.getElementById('cancelBtn').style.display = 'none';
+  document.getElementById('pdfBtn').style.display = '';
   document.getElementById('uploadBtnWrap').style.display = 'none';
   document.getElementById('galleryPage').style.display = 'none';
   document.getElementById('detailsPage').classList.remove('edit-mode');
