@@ -61,6 +61,10 @@ Both `index.html` and `DETAIL_TEMPLATE` have `@media (max-width: 768px)` breakpo
 - `index.html`: table converts to card layout (thead hidden, `tr` as cards, `td` rows with `data-label` labels). Filters and pagination stack vertically
 - `DETAIL_TEMPLATE`: `.preview-wrap` fills screen width, `.container` stacks vertically (left→top, right→bottom), controls bar goes full-width at top, pages use `aspect-ratio: 297/210` to scale down while preserving layout
 
+## FAQ modal
+
+The "How to Use" button in the header opens a modal with clickable FAQ items (accordion-style, toggling answers on click) and a "Watch Video Tutorial" button that opens a Scribehow video in a new tab. Reuses the `filter-modal-overlay` CSS classes.
+
 ## Desktop filter bar
 
 Desktop `.filters` has a professional elevated design:

@@ -360,6 +360,8 @@ function App() {
   const [subcommunity, setSubcommunity] = useState('all');
   const [page, setPage] = useState(1);
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showFaqModal, setShowFaqModal] = useState(false);
+  const [openFaq, setOpenFaq] = useState(null);
 
   useEffect(() => {
     fetch('/api/listings')
@@ -432,10 +434,16 @@ function App() {
     setPage(1);
   };
 
-  const tutorialBtn = h('a', {
-    href: 'https://scribehow.com/embed-preview/How_to_Generate_and_Edit_PDF_Listings__l9dMKnUWTzKnDa7PDG06bw?as=video&size=flexible&voice=shimmer&scaleMode=contain',
-    target: '_blank',
-    rel: 'noopener noreferrer',
+  const faqItems = [
+    { q: 'How do I generate a PDF for a property?', a: 'Click the "PDF" button next to any property in the listing. This opens the property editor where you can review and edit details before generating the PDF.' },
+    { q: 'Can I edit property information before generating the PDF?', a: 'Yes. The property editor allows you to update the description, features, images, and other details. Edits are sent directly to the PDF generator.' },
+    { q: 'What information is included in the PDF?', a: 'The PDF includes property name, type, bedrooms, bathrooms, community/subcommunity, sale/rent status, description, features, and images (hero image, gallery, and an overview image on page 2).' },
+    { q: 'How do I filter listings?', a: 'Use the filter bar at the top of the table. You can filter by Sale/Rent, Property Type, Bedroom, Bathroom, Community, Sub-Community, and Responsible Person. On mobile, tap the "Filters" button.' },
+    { q: 'What features can I add to a property PDF?', a: 'There are 14 default features (Balcony, Central AC, Covered Parking, Shared Pool, etc.) and you can add up to 6 custom features for a total of 20.' },
+  ];
+
+  const tutorialBtn = h('button', {
+    onClick: () => setShowFaqModal(true),
     style: {
       display: 'inline-flex',
       alignItems: 'center',
@@ -443,7 +451,7 @@ function App() {
       padding: '8px 16px',
       background: '#1a1a2e',
       color: '#fff',
-      textDecoration: 'none',
+      border: 'none',
       borderRadius: '6px',
       fontSize: '13px',
       fontWeight: 500,
@@ -451,6 +459,46 @@ function App() {
       marginLeft: '12px',
     },
   }, '\u25B6 How to Use');
+
+  const faqModal = h('div', {
+    className: 'filter-modal-overlay' + (showFaqModal ? ' open' : ''),
+    onClick: (e) => { if (e.target === e.currentTarget) setShowFaqModal(false); },
+  },
+    h('div', { className: 'filter-modal', style: { borderRadius: '16px', maxWidth: '600px', margin: '0 auto', alignSelf: 'center', maxHeight: '90vh' } },
+      h('div', { className: 'filter-modal-header' },
+        h('span', { style: { fontSize: '18px' } }, 'How to Use'),
+        h('button', { className: 'filter-modal-close', onClick: () => setShowFaqModal(false) }, '\u2715'),
+      ),
+      h('div', { style: { padding: '8px 0', display: 'flex', flexDirection: 'column', gap: '4px' } },
+        faqItems.map((item, i) =>
+          h('div', { key: i, style: { borderBottom: i < faqItems.length - 1 ? '1px solid #eee' : 'none' } },
+            h('div', {
+              onClick: () => setOpenFaq(openFaq === i ? null : i),
+              style: {
+                fontWeight: 600, fontSize: '14px', color: '#1a1a2e',
+                padding: '12px 0', cursor: 'pointer', display: 'flex',
+                justifyContent: 'space-between', alignItems: 'center',
+                userSelect: 'none',
+              },
+            },
+              item.q,
+              h('span', { style: { fontSize: '12px', color: '#888', transition: 'transform 0.2s', transform: openFaq === i ? 'rotate(180deg)' : 'none' } }, '\u25BC'),
+            ),
+            openFaq === i && h('div', { style: { fontSize: '13px', color: '#555', lineHeight: '1.5', paddingBottom: '12px' } }, item.a),
+          )
+        ),
+      ),
+      h('button', {
+        onClick: () => window.open('https://scribehow.com/embed-preview/How_to_Generate_and_Edit_PDF_Listings__l9dMKnUWTzKnDa7PDG06bw?as=video&size=flexible&voice=shimmer&scaleMode=contain', '_blank'),
+        style: {
+          width: '100%', padding: '12px', background: '#c0392b', color: '#fff',
+          border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 600,
+          cursor: 'pointer', marginTop: '8px', display: 'flex', alignItems: 'center',
+          justifyContent: 'center', gap: '8px',
+        },
+      }, '\u25B6 Watch Video Tutorial'),
+    ),
+  );
 
   const renderTbody = () => {
     if (loading) {
@@ -633,6 +681,7 @@ function App() {
       ),
     ),
     filterModal,
+    faqModal,
   );
 }
 

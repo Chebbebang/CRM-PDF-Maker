@@ -46,6 +46,8 @@ Desktop filter bar has a professional elevated design with grouped label+control
 
 Properties can be filtered by: Sale/Rent, Property Type, Bedroom, Bathroom, Community, Sub-Community, Responsible person (resolved to full name), and free-text Search.
 
+A **How to Use** button opens a modal with clickable FAQ items and a video tutorial link.
+
 ## Mobile
 
 Both the listing and detail pages are responsive with `@media (max-width: 768px)` breakpoints:
