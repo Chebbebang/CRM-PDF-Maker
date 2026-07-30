@@ -77,19 +77,32 @@ async function resolveParentEntity(entityTypeId, ids) {
   if (!parentEntityCache[cacheKey]) parentEntityCache[cacheKey] = {};
   const uncached = ids.filter(id => id && !parentEntityCache[cacheKey][id]);
   if (uncached.length > 0) {
-    for (const id of uncached) {
-      try {
-        const res = await axios.get(`${API_URL}crm.item.get?entityTypeId=${entityTypeId}&id=${id}`, { timeout: API_TIMEOUT });
-        const item = res.data?.result?.item;
-        parentEntityCache[cacheKey][id] = item?.title || `ID ${id}`;
-      } catch (e) {
-        console.error(`Failed to resolve entity ${entityTypeId}/${id}: ${e.message}`);
+    try {
+      const res = await axios.post(`${API_URL}crm.item.list?entityTypeId=${entityTypeId}`, {
+        filter: { id: uncached },
+        select: ['id', 'title'],
+      }, { timeout: API_TIMEOUT });
+      for (const item of res.data?.result?.items || []) {
+        parentEntityCache[cacheKey][item.id] = item.title || `ID ${item.id}`;
+      }
+      for (const id of uncached) {
+        if (!parentEntityCache[cacheKey][id]) {
+          parentEntityCache[cacheKey][id] = `ID ${id}`;
+        }
+      }
+    } catch (e) {
+      console.error(`Failed to batch resolve entity ${entityTypeId}: ${e.message}`);
+      for (const id of uncached) {
         parentEntityCache[cacheKey][id] = `ID ${id}`;
       }
     }
   }
   return ids.map(id => parentEntityCache[cacheKey][id] || '');
 }
+
+let listingsCache = null;
+let listingsCacheTime = 0;
+const LISTINGS_CACHE_TTL = 60000;
 
 async function fetchBxPage(start = 0) {
   const res = await axios.post(`${API_URL}crm.item.list?entityTypeId=${ENTITY_TYPE_ID}&start=${start}`, {
@@ -104,17 +117,23 @@ async function fetchBxPage(start = 0) {
   }, { timeout: API_LONG_TIMEOUT });
 
   const items = res.data?.result?.items || [];
-  const users = await getUsers();
 
   const uniqueUserIds = [...new Set(items.map(i => i.assignedById).filter(Boolean))];
-  for (const uid of uniqueUserIds) {
-    if (!users[uid]) await resolveUserName(uid);
-  }
-
   const uniqueCommunityIds = [...new Set(items.map(i => i.parentId1052).filter(Boolean))];
-  await resolveParentEntity(1052, uniqueCommunityIds);
   const uniqueSubcommunityIds = [...new Set(items.map(i => i.parentId1056).filter(Boolean))];
-  await resolveParentEntity(1056, uniqueSubcommunityIds);
+
+  await Promise.all([
+    (async () => {
+      const users = await getUsers();
+      for (const uid of uniqueUserIds) {
+        if (!users[uid]) await resolveUserName(uid);
+      }
+    })(),
+    resolveParentEntity(1052, uniqueCommunityIds),
+    resolveParentEntity(1056, uniqueSubcommunityIds),
+  ]);
+
+  const users = usersCache || {};
 
   return items.map(item => ({
     id: item.id,
@@ -136,6 +155,10 @@ async function fetchBxPage(start = 0) {
 }
 
 async function fetchAllItems() {
+  const now = Date.now();
+  if (listingsCache && (now - listingsCacheTime) < LISTINGS_CACHE_TTL) {
+    return listingsCache;
+  }
   let allItems = [];
   let start = 0;
   for (;;) {
@@ -144,6 +167,8 @@ async function fetchAllItems() {
     if (items.length < PDF_PAGE_SIZE) break;
     start += PDF_PAGE_SIZE;
   }
+  listingsCache = allItems;
+  listingsCacheTime = now;
   return allItems;
 }
 
