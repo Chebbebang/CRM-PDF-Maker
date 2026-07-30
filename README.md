@@ -38,6 +38,8 @@ PORT=3008
 - Features limited to **20 total** (14 defaults + 6 custom). Add button disables at limit
 - Left section scrollable in edit mode when content overflows
 - Gallery: upload, reorder (drag + ◀▶), hide/show, delete
+- **Session persistence**: all edits auto-save to `localStorage`. Refresh the page and click **Restore** on the banner to pick up where you left off. Cleared on successful PDF download.
+- **Image compression**: images are compressed client-side (max 1920px, 85% JPEG) before upload to reduce payload size
 - Click **Save as PDF** to generate and download the PDF via Puppeteer
 
 ## Filters
@@ -65,7 +67,7 @@ docker compose up -d
 
 The generated PDF has two content pages plus gallery/contact pages:
 - **Page 1**: Hero image with property title overlay
-- **Page 2**: Split layout — left section shows Property Details (bedroom, bathroom, size icons with sqft for numeric values, features list, price), right section shows main image. Left padding is balanced for centered appearance; feature rows and list items have generous spacing
+- **Page 2**: Split layout — left section shows Property Details (bedroom, bathroom, size icons with sqft for numeric values, features list, price), right section shows main image. Images use `object-fit: contain` so the full image is always visible (no cropping)
 
 ## Tech
 
