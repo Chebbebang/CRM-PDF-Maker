@@ -25,13 +25,13 @@ Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
 
 ## Architecture
 
-Single-file Express app (`server.js` — ~1120 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
+Single-file Express app (`server.js` — ~1390 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
 - **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
 `index.html` (listing) uses **React 18 via `https://esm.sh/react@18`** — no bundler, no npm frontend build.
 
-`/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '200mb' })` configured for large base64 image payloads (increased from 50mb in v1.3.0).
+`/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '500mb' })` configured for large base64 image payloads (increased from 50mb in v1.3.0).
 
 `postinstall` script stubs Puppeteer Chromium download — Chromium is actually downloaded by Puppeteer on first `require` during `npm install`.
 
@@ -54,7 +54,7 @@ Single-file Express app (`server.js` — ~1120 lines). Uses **Express 5** (`expr
 - Default features array is a module-level constant (`DEFAULT_FEATURES`, 14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
 - Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
-- Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: contain` on black background so full image is visible (no cropping)
+- Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background so image fills the panel
 - Page 2 left section: equal padding (`3em 2.5em`) centers content; feature rows and list items have `0.7em` bottom margin for spacing; bullet list uses `list-style-position: outside` with `1.5em` left padding
 
 ## Mobile responsiveness
@@ -77,16 +77,21 @@ Desktop `.filters` has a professional elevated design:
 
 Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. The mobile modal has an "Apply" header button and a "Clear All" footer action.
 
+## Gallery features
+
+- **Fit/cover toggle**: each gallery image has a per-image toggle between `object-fit: cover` (fills page, may crop) and `object-fit: contain` (full image visible, letterboxed). Default is `cover`.
+- **Batch selection**: Ctrl+click or checkbox to select multiple images. Batch toolbar provides: Select All, Deselect All, Hide/Show Selected, Delete Selected, Set Cover, Set Contain.
+
 ## Session persistence (v1.3.0)
 
-The property editor auto-saves all edits to `localStorage` on every change:
+The property editor auto-saves all edits on every change:
 - **Key**: `crm_pdf_edit_{propertyId}`
-- **Saved data**: title, bed/bath/size, price, features (text + flags), main image, gallery images (all base64)
-- **Auto-save triggers**: image upload, feature add/move/hide/edit/delete, gallery add/move/hide/delete, text changes (debounced 800ms), Done Editing
-- **Restore**: on page reload, if saved state is found (<24h old), a yellow banner appears with **[Restore]** / **[Discard]** buttons
+- **Saved data**: title, bed/bath/size, price, features (text + flags), main image, gallery images (all base64), fit mode per image
+- **Auto-save triggers**: image upload, feature add/move/hide/edit/delete, gallery add/move/hide/delete, fit toggle, text changes (debounced 800ms), Done Editing
+- **Restore**: on page reload, if saved state is found (<24h old), a banner appears with **[Restore]** / **[Discard]** buttons. Hidden on mobile.
 - **Clear**: state is discarded automatically after successful PDF download, or manually via Discard button
-- **Storage limit**: if `localStorage` quota (~5MB) is exceeded, images are stripped and only text/features are saved
-- **Image compression**: images are compressed client-side (max 1920px, JPEG 85%) before storage or transmission, reducing payload size by 5-10x
+- **Storage fallback**: if `localStorage` quota (~5MB) is exceeded, images are stored in **IndexedDB** (much larger quota). Metadata stays in localStorage with a reference flag. On restore, images are loaded back from IndexedDB.
+- **Image compression**: images are compressed client-side (max 1600px, JPEG 75%) before storage or transmission, reducing payload size
 
 ## Important conventions
 
