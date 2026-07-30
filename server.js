@@ -18,7 +18,7 @@ const API_TIMEOUT = 15000;
 const API_LONG_TIMEOUT = 30000;
 const FONT_LOAD_DELAY = 1000;
 const RATE_LIMIT_MAX = 30;
-const MAX_BODY_SIZE = '200mb';
+const MAX_BODY_SIZE = '500mb';
 const PRICE_SEPARATOR = '|';
 const DEFAULT_FEATURES = [
   'Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central Ac',
@@ -342,14 +342,14 @@ app.post('/api/pdf', async (req, res) => {
       .join('');
 
     const mainImageHtml = data.mainImage
-      ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000;"><img src="' + data.mainImage + '" alt="" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" /></div>'
+      ? '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000;"><img src="' + data.mainImage + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>'
       : '';
 
     const galleryHtml = (data.galleryImages || [])
       .filter(g => !g.hidden)
       .map(g => {
         return '<div class="page content_gallery" style="background:#000;position:relative;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact;">'
-          + '<img src="' + g.src + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;" />'
+          + '<img src="' + g.src + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:' + (g.fit || 'cover') + ';" />'
           + '<div class="footer"><img src="/asset/logo.png" alt="" /></div>'
           + '</div>';
       })
@@ -453,14 +453,14 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .edit-input-num:focus { border-color: #27ae60; border-style: solid; }
 .edit-input-price { width: 100%; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: 18pt; font-weight: 400; background: rgba(255,255,255,0.9); outline: none; }
 .edit-input-price:focus { border-color: #27ae60; border-style: solid; }
-.restore-banner { width: 297mm; margin: 10px auto 0; background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #856404; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
-.restore-banner button { padding: 6px 14px; border: none; border-radius: 4px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.restore-banner { width: fit-content; margin: 10px auto 0; background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 6px 12px; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #856404; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.restore-banner button { padding: 3px 10px; border: none; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; }
 .restore-banner .btn-restore { background: #1a1a2e; color: #fff; }
 .restore-banner .btn-restore:hover { background: #16213e; }
 .restore-banner .btn-discard { background: #e74c3c; color: #fff; }
 .restore-banner .btn-discard:hover { background: #c0392b; }
 @media (max-width: 768px) {
-  .restore-banner { width: 100%; flex-direction: column; text-align: center; }
+  .restore-banner { display: none; }
 }
 .preview-wrap { width: 297mm; margin: 20px auto; box-shadow: 0 4px 24px rgba(0,0,0,0.2); }
 .page { width: 297mm; height: 210mm; position: relative; overflow: hidden; }
@@ -471,7 +471,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .container { display: flex; width: 297mm; height: 210mm; }
 .left__two { width: 40%; height: 210mm; padding: 3em 2.5em 2.5em 3.5em; display: flex; flex-direction: column; justify-content: center; }
 .right__two { width: 60%; height: 210mm; background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; overflow: hidden; position: relative; }
-.right__two img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.right__two img { width: 100%; height: 100%; object-fit: cover; }
 .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
 .feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.15em; }
 .feature img { width: 26px; height: auto; }
@@ -497,8 +497,17 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .gallery-grid { display: flex; flex-wrap: wrap; gap: 12px; }
 .gallery-item { position: relative; width: 200px; height: 150px; border-radius: 4px; overflow: hidden; flex-shrink: 0; }
 .gallery-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-item.selected { border-color: #3498db !important; box-shadow: 0 0 10px rgba(52,152,219,0.5); }
+.gallery-item .gallery-cb { position: absolute; top: 4px; left: 4px; z-index: 3; width: 18px; height: 18px; cursor: pointer; accent-color: #3498db; }
+.fit-btn { position: absolute; bottom: 4px; right: 4px; z-index: 2; font-size: 10px; padding: 2px 6px; color: #fff; background: rgba(0,0,0,0.5); border: none; border-radius: 3px; cursor: pointer; line-height: 1; font-family: inherit; }
+.batch-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; padding: 8px 12px; background: #f5f5f5; border-radius: 4px; align-items: center; }
+.batch-toolbar button { padding: 4px 10px; font-size: 11px; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; background: #fff; font-family: inherit; }
+.batch-toolbar button:hover { background: #e8e8e8; }
+.batch-toolbar .batch-count { font-size: 11px; color: #666; margin-right: 8px; font-weight: 500; }
+.batch-toolbar .btn-batch-del { color: #e74c3c; border-color: #e74c3c; }
+.batch-toolbar .btn-batch-del:hover { background: #fde8e8; }
 .content_gallery { position: relative; overflow: hidden; background: #000; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 .pdf-loader { display: none; position: fixed; inset: 0; z-index: 9999; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
 .pdf-loader.show { display: flex; }
 .pdf-loader .spinner { width: 48px; height: 48px; border: 4px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -549,7 +558,8 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
   .content__fourth { background: #000 url('/asset/footer2.png') center / cover no-repeat; }
   .contact-page { background: #000 url('/asset/footer-main.png') center / cover no-repeat; }
   .content_gallery { background: #000; }
-  .content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+
   .footer { position: absolute; bottom: 1.5em; left: 3.5em; }
   .footer img { width: 45px; }
   .hero-title { position: absolute; bottom: 10%; width: 100%; text-align: center; font-size: 14pt; letter-spacing: 4px; color: #fff; font-weight: 300; text-transform: uppercase; padding: 0 2em; line-height: 1.6; word-wrap: break-word; overflow-wrap: break-word; }
@@ -606,6 +616,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
     <input type="file" id="galleryUpload" accept="image/*" multiple style="display:none" />
     <button class="add-btn" onclick="document.getElementById('galleryUpload').click()">Upload Images</button>
   </div>
+  <div id="galleryToolbar"></div>
   <div class="gallery-grid" id="galleryGrid"></div>
 </div>
 <div id="galleryPages"></div>
@@ -619,9 +630,55 @@ var features = __FEATURES_JSON__;
 var mainImageData = null;
 var snapshot = null;
 var galleryImages = __GALLERY_JSON__;
+var selectedSet = new Set();
 var _saveTimer = null;
 
 function getSaveKey() { return 'crm_pdf_edit_' + itemId; }
+function getImgDbKey() { return 'imgs_' + itemId; }
+
+function openImageDb(cb) {
+  try {
+    var req = indexedDB.open('crmPdfEditor', 1);
+    req.onupgradeneeded = function(e) {
+      e.target.result.createObjectStore('images', { keyPath: 'id' });
+    };
+    req.onsuccess = function() { cb(null, req.result); };
+    req.onerror = function() { cb(req.error || new Error('IndexedDB open failed')); };
+  } catch (e) { cb(e); }
+}
+
+function storeImagesInDb(imgData, cb) {
+  var key = getImgDbKey();
+  openImageDb(function(err, db) {
+    if (err || !db) return cb && cb(err);
+    var tx = db.transaction('images', 'readwrite');
+    tx.objectStore('images').put({ id: key, data: imgData });
+    tx.oncomplete = function() { db.close(); cb && cb(null); };
+    tx.onerror = function(e) { db.close(); cb && cb(e.target.error); };
+  });
+}
+
+function loadImagesFromDb(cb) {
+  var key = getImgDbKey();
+  openImageDb(function(err, db) {
+    if (err || !db) return cb && cb(err, null);
+    var tx = db.transaction('images', 'readonly');
+    var req = tx.objectStore('images').get(key);
+    req.onsuccess = function() { db.close(); cb && cb(null, req.result ? req.result.data : null); };
+    req.onerror = function(e) { db.close(); cb && cb(e.target.error, null); };
+  });
+}
+
+function clearImageDb(cb) {
+  var key = getImgDbKey();
+  openImageDb(function(err, db) {
+    if (err || !db) return cb && cb(err);
+    var tx = db.transaction('images', 'readwrite');
+    tx.objectStore('images').delete(key);
+    tx.oncomplete = function() { db.close(); cb && cb(null); };
+    tx.onerror = function(e) { db.close(); cb && cb(e.target.error); };
+  });
+}
 
 function saveState() {
   var titleEl = document.getElementById('titleInput');
@@ -637,30 +694,49 @@ function saveState() {
     price: priceEl ? priceEl.value : document.getElementById('priceDisplay').textContent.trim(),
     mainImage: mainImageData,
     features: JSON.parse(JSON.stringify(features)),
-    galleryImages: galleryImages.map(function(g) { return { src: g.src, hidden: g.hidden }; }),
+    galleryImages: galleryImages.map(function(g) { return { src: g.src, hidden: g.hidden, fit: g.fit || 'cover' }; }),
     savedAt: Date.now(),
   };
   try {
     localStorage.setItem(getSaveKey(), JSON.stringify(state));
   } catch (e) {
     var stripped = JSON.parse(JSON.stringify(state));
-    stripped.mainImage = null;
-    stripped.galleryImages = stripped.galleryImages.map(function(g) { return { src: '', hidden: g.hidden }; });
-    try {
-      localStorage.setItem(getSaveKey(), JSON.stringify(stripped));
-    } catch (e2) {}
+    var imgData = { mainImage: stripped.mainImage, gallery: stripped.galleryImages.map(function(g) { return { src: g.src, hidden: g.hidden, fit: g.fit }; }) };
+    storeImagesInDb(imgData, function() {
+      stripped.mainImage = null;
+      stripped.galleryImages = stripped.galleryImages.map(function(g) { return { src: '', hidden: g.hidden, fit: g.fit || 'cover' }; });
+      stripped._imgDb = 1;
+      try {
+        localStorage.setItem(getSaveKey(), JSON.stringify(stripped));
+      } catch (e2) {
+        delete stripped._imgDb;
+        try { localStorage.setItem(getSaveKey(), JSON.stringify(stripped)); } catch (e3) {}
+      }
+    });
   }
 }
 
-function loadState() {
+function loadState(cb) {
   try {
     var raw = localStorage.getItem(getSaveKey());
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) { return null; }
+    var state = raw ? JSON.parse(raw) : null;
+    if (!state || !state._imgDb) return cb(state);
+    loadImagesFromDb(function(err, imgData) {
+      if (imgData) {
+        state.mainImage = imgData.mainImage;
+        state.galleryImages = (state.galleryImages || []).map(function(g, i) {
+          var src = (imgData.gallery && imgData.gallery[i] && imgData.gallery[i].src) || '';
+          return { src: src, hidden: g.hidden, fit: g.fit || 'cover' };
+        });
+      }
+      cb(state);
+    });
+  } catch (e) { cb(null); }
 }
 
 function discardState() {
   localStorage.removeItem(getSaveKey());
+  clearImageDb();
   var banner = document.getElementById('restoreBanner');
   if (banner) banner.style.display = 'none';
 }
@@ -678,7 +754,7 @@ function showRestoreBanner(state) {
   var banner = document.createElement('div');
   banner.id = 'restoreBanner';
   banner.className = 'restore-banner';
-  banner.innerHTML = '<span>\u26A0\uFE0F You have unsaved edits from a previous session.</span><div><button class="btn-restore" id="restoreBtn">Restore</button><button class="btn-discard" id="discardBtn" style="margin-left:6px">Discard</button></div>';
+  banner.innerHTML = '<span>Unsaved edits found.</span><div><button class="btn-restore" id="restoreBtn">Restore</button><button class="btn-discard" id="discardBtn" style="margin-left:4px">Discard</button></div>';
   wrap.parentNode.insertBefore(banner, wrap);
   document.getElementById('restoreBtn').onclick = function() { applyState(state); discardState(); };
   document.getElementById('discardBtn').onclick = function() { discardState(); };
@@ -708,10 +784,11 @@ function applyState(state) {
 }
 
 window.addEventListener('DOMContentLoaded', function() {
-  var saved = loadState();
-  if (saved && saved.savedAt && (Date.now() - saved.savedAt) < 86400000) {
-    showRestoreBanner(saved);
-  }
+  loadState(function(saved) {
+    if (saved && saved.savedAt && (Date.now() - saved.savedAt) < 86400000) {
+      showRestoreBanner(saved);
+    }
+  });
 });
 
 function updateBedBathLabels() {
@@ -976,7 +1053,7 @@ function compressImage(file, maxDim, quality, cb) {
 document.getElementById('imageUpload').onchange = function(e) {
   var file = e.target.files[0];
   if (!file) return;
-  compressImage(file, 1920, 0.85, function(dataUrl) {
+  compressImage(file, 1600, 0.75, function(dataUrl) {
     mainImageData = dataUrl;
     document.getElementById('imagePlaceholder').style.display = 'none';
     var img = document.getElementById('previewImage');
@@ -986,14 +1063,69 @@ document.getElementById('imageUpload').onchange = function(e) {
   });
 };
 
+function toggleSelect(i) {
+  if (selectedSet.has(i)) selectedSet.delete(i);
+  else selectedSet.add(i);
+  renderGalleryEdit();
+}
+
 function renderGalleryEdit() {
   var grid = document.getElementById('galleryGrid');
   grid.innerHTML = '';
+  var tb = document.getElementById('galleryToolbar');
+  tb.innerHTML = '';
+
+  if (selectedSet.size > 0) {
+    var toolbar = document.createElement('div');
+    toolbar.className = 'batch-toolbar';
+    var count = document.createElement('span');
+    count.className = 'batch-count';
+    count.textContent = selectedSet.size + ' selected';
+    toolbar.appendChild(count);
+    var selAll = document.createElement('button');
+    selAll.textContent = 'Select All';
+    selAll.onclick = function() { selectedSet = new Set(galleryImages.map(function(_, i) { return i; })); renderGalleryEdit(); };
+    toolbar.appendChild(selAll);
+    var deselAll = document.createElement('button');
+    deselAll.textContent = 'Deselect All';
+    deselAll.onclick = function() { selectedSet = new Set(); renderGalleryEdit(); };
+    toolbar.appendChild(deselAll);
+    var hideSel = document.createElement('button');
+    var allHidden = Array.from(selectedSet).every(function(idx) { return galleryImages[idx].hidden; });
+    hideSel.textContent = allHidden ? 'Show Selected' : 'Hide Selected';
+    hideSel.onclick = function() {
+      selectedSet.forEach(function(idx) { galleryImages[idx].hidden = !allHidden; });
+      renderGalleryEdit(); renderGalleryPages(); saveState();
+    };
+    toolbar.appendChild(hideSel);
+    var delSel = document.createElement('button');
+    delSel.textContent = 'Delete Selected';
+    delSel.className = 'btn-batch-del';
+    delSel.onclick = function() {
+      if (!confirm('Delete ' + selectedSet.size + ' selected image(s)?')) return;
+      galleryImages = galleryImages.filter(function(_, i) { return !selectedSet.has(i); });
+      selectedSet = new Set();
+      renderGalleryEdit(); renderGalleryPages(); saveState();
+    };
+    toolbar.appendChild(delSel);
+    var fitSel = document.createElement('select');
+    fitSel.style.cssText = 'padding:4px 6px;font-size:11px;border:1px solid #ccc;border-radius:3px;cursor:pointer;font-family:inherit;background:#fff;';
+    fitSel.innerHTML = '<option value="">Set fit mode\u2026</option><option value="cover">Cover</option><option value="contain">Contain</option>';
+    fitSel.onchange = function() {
+      if (!fitSel.value) return;
+      selectedSet.forEach(function(idx) { galleryImages[idx].fit = fitSel.value; });
+      fitSel.value = '';
+      renderGalleryEdit(); renderGalleryPages(); saveState();
+    };
+    toolbar.appendChild(fitSel);
+    tb.appendChild(toolbar);
+  }
+
   galleryImages.forEach(function(img, i) {
     var item = document.createElement('div');
-    item.className = 'gallery-item';
+    item.className = 'gallery-item' + (selectedSet.has(i) ? ' selected' : '');
     item.draggable = true;
-    item.style.border = '2px solid ' + (img.hidden ? '#e74c3c' : '#ddd');
+    item.style.border = '2px solid ' + (selectedSet.has(i) ? '#3498db' : img.hidden ? '#e74c3c' : '#ddd');
     item.style.opacity = img.hidden ? 0.4 : 1;
     item.style.cursor = 'grab';
     item.ondragstart = function(e) {
@@ -1007,17 +1139,16 @@ function renderGalleryEdit() {
       item.style.boxShadow = '0 0 8px rgba(52,152,219,0.6)';
     };
     item.ondragleave = function() {
-      item.style.borderColor = img.hidden ? '#e74c3c' : '#ddd';
-      item.style.boxShadow = 'none';
+      item.style.borderColor = selectedSet.has(i) ? '#3498db' : img.hidden ? '#e74c3c' : '#ddd';
+      item.style.boxShadow = selectedSet.has(i) ? '0 0 10px rgba(52,152,219,0.5)' : 'none';
     };
     item.ondrop = function(e) {
       e.preventDefault();
-      item.style.borderColor = img.hidden ? '#e74c3c' : '#ddd';
-      item.style.boxShadow = 'none';
       var fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
       if (fromIdx !== i) {
         var moved = galleryImages.splice(fromIdx, 1)[0];
         galleryImages.splice(i, 0, moved);
+        selectedSet = new Set();
         renderGalleryEdit();
         renderGalleryPages();
         saveState();
@@ -1029,6 +1160,15 @@ function renderGalleryEdit() {
         el.style.boxShadow = '';
       });
     };
+    item.onclick = function(e) {
+      if (e.ctrlKey || e.metaKey) { toggleSelect(i); }
+    };
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'gallery-cb';
+    cb.checked = selectedSet.has(i);
+    cb.onchange = function() { toggleSelect(i); };
+    item.appendChild(cb);
     var imgEl = document.createElement('img');
     imgEl.src = img.src;
     item.appendChild(imgEl);
@@ -1040,13 +1180,13 @@ function renderGalleryEdit() {
     }
     var numBadge = document.createElement('div');
     numBadge.textContent = '#' + (i + 1);
-    numBadge.style.cssText = 'position:absolute;top:4px;left:4px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:1px 6px;border-radius:3px;z-index:1';
+    numBadge.style.cssText = 'position:absolute;top:4px;left:24px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;padding:1px 6px;border-radius:3px;z-index:1';
     item.appendChild(numBadge);
     var delBtn = document.createElement('button');
     delBtn.textContent = '\u2715';
     delBtn.title = 'Delete';
     delBtn.style.cssText = 'position:absolute;top:4px;right:4px;z-index:2;font-size:13px;padding:2px 6px;color:#fff;background:rgba(231,76,60,0.8);border:none;border-radius:3px;cursor:pointer;line-height:1';
-    delBtn.onclick = function() { galleryImages.splice(i, 1); renderGalleryEdit(); renderGalleryPages(); saveState(); };
+    delBtn.onclick = function() { galleryImages.splice(i, 1); selectedSet = new Set(); renderGalleryEdit(); renderGalleryPages(); saveState(); };
     item.appendChild(delBtn);
     var upBtn = document.createElement('button');
     upBtn.textContent = '\u25C0';
@@ -1070,6 +1210,12 @@ function renderGalleryEdit() {
     hideBtn.style.cssText = 'position:absolute;bottom:4px;left:4px;z-index:2;font-size:11px;padding:2px 8px;color:#fff;background:rgba(0,0,0,0.5);border:none;border-radius:3px;cursor:pointer;line-height:1';
     hideBtn.onclick = function() { galleryImages[i].hidden = !galleryImages[i].hidden; renderGalleryEdit(); saveState(); };
     item.appendChild(hideBtn);
+    var fitBtn = document.createElement('button');
+    fitBtn.textContent = img.fit === 'contain' ? 'Contain' : 'Cover';
+    fitBtn.title = 'Toggle fit mode';
+    fitBtn.className = 'fit-btn';
+    fitBtn.onclick = function() { galleryImages[i].fit = galleryImages[i].fit === 'contain' ? 'cover' : 'contain'; renderGalleryEdit(); renderGalleryPages(); saveState(); };
+    item.appendChild(fitBtn);
     grid.appendChild(item);
   });
 }
@@ -1080,6 +1226,7 @@ function moveGalleryImage(idx, dir) {
   var tmp = galleryImages[idx];
   galleryImages[idx] = galleryImages[target];
   galleryImages[target] = tmp;
+  selectedSet = new Set();
   renderGalleryEdit();
   renderGalleryPages();
   saveState();
@@ -1094,6 +1241,7 @@ function renderGalleryPages() {
     page.className = 'page content_gallery';
     var pageImg = document.createElement('img');
     pageImg.src = img.src;
+    pageImg.style.objectFit = img.fit || 'cover';
     page.appendChild(pageImg);
     var footer = document.createElement('div');
     footer.className = 'footer';
@@ -1109,8 +1257,8 @@ function renderGalleryPages() {
 document.getElementById('galleryUpload').onchange = function(e) {
   var files = Array.from(e.target.files);
   files.forEach(function(file) {
-    compressImage(file, 1920, 0.85, function(dataUrl) {
-      galleryImages.push({ src: dataUrl, hidden: false });
+    compressImage(file, 1600, 0.75, function(dataUrl) {
+      galleryImages.push({ src: dataUrl, hidden: false, fit: 'cover' });
       renderGalleryEdit();
       renderGalleryPages();
       saveState();
@@ -1190,7 +1338,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #000; wid
 .container { display: flex; width: 297mm; height: 210mm; background: #fff; }
 .left__two { width: 40%; height: 210mm; padding: 3em 2.5em 3em 4em; display: flex; flex-direction: column; justify-content: center; }
 .right__two { width: 60%; height: 210mm; background: #000; display: flex; align-items: center; justify-content: center; color: #999; font-size: 14px; font-weight: 300; font-style: italic; overflow: hidden; position: relative; }
-.right__two img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.right__two img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .p__details { font-size: 14pt; letter-spacing: 8px; margin-bottom: 1.5em; text-transform: uppercase; font-weight: 400; }
 .feature { display: flex; align-items: center; gap: 14px; margin-bottom: 0.7em; }
 .feature img { width: 26px; height: auto; }
@@ -1204,7 +1352,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #000; wid
 .footer { position: absolute; bottom: 1.5em; left: 3.5em; }
 .footer img { width: 45px; }
 .content_gallery { position: relative; overflow: hidden; background: #000; width: 297mm; height: 210mm; page-break-after: always; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.content_gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 </style>
 </head>
 <body>
