@@ -25,13 +25,13 @@ Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
 
 ## Architecture
 
-Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
+Single-file Express app (`server.js` — ~1120 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
 - **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
 `index.html` (listing) uses **React 18 via `https://esm.sh/react@18`** — no bundler, no npm frontend build.
 
-`/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '50mb' })` configured for large base64 image payloads.
+`/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '200mb' })` configured for large base64 image payloads (increased from 50mb in v1.3.0).
 
 `postinstall` script stubs Puppeteer Chromium download — Chromium is actually downloaded by Puppeteer on first `require` during `npm install`.
 
@@ -41,8 +41,10 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Price format: `AMOUNT|CURRENCY` pipe-separated string (constant `PRICE_SEPARATOR`)
 - Property type, bedroom, sale/rent mappings are hardcoded lookup objects
 - User names fetched from `user.get` and cached in-memory; missing users resolved individually via `resolveUserName`
-- Community and subcommunity resolved from parent entities (`parentId1052`, `parentId1056`) and cached via `resolveParentEntity`
-- Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `DEFAULT_FEATURES`, etc.)
+- Community and subcommunity resolved from parent entities (`parentId1052`, `parentId1056`) via `resolveParentEntity` — uses batched `crm.item.list` (filter by ID) instead of individual `crm.item.get` calls, improving listing load speed
+- Listings cached in-memory for 60s (`LISTINGS_CACHE_TTL`) to avoid re-fetching on every page load
+- User, community, and subcommunity resolution run in parallel via `Promise.all` in `fetchBxPage`
+- Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `API_LONG_TIMEOUT`, `MAX_BODY_SIZE`, `DEFAULT_FEATURES`, etc.)
 
 ## PDF generation
 
@@ -52,7 +54,7 @@ Single-file Express app (`server.js` — 1080 lines). Uses **Express 5** (`expre
 - Default features array is a module-level constant (`DEFAULT_FEATURES`, 14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
 - Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
-- Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: cover` on black background
+- Page 2 image: must be wrapped in absolutely-positioned `<div>` (direct `<img>` as flex child overflows in Puppeteer). Uses `object-fit: contain` on black background so full image is visible (no cropping)
 - Page 2 left section: equal padding (`3em 2.5em`) centers content; feature rows and list items have `0.7em` bottom margin for spacing; bullet list uses `list-style-position: outside` with `1.5em` left padding
 
 ## Mobile responsiveness
@@ -74,6 +76,17 @@ Desktop `.filters` has a professional elevated design:
 - Clear All button styled in app's dark `#1a1a2e` theme
 
 Mobile uses a bottom-sheet modal (`filter-modal-overlay`) with stacked `.filter-row` layout. The mobile modal has an "Apply" header button and a "Clear All" footer action.
+
+## Session persistence (v1.3.0)
+
+The property editor auto-saves all edits to `localStorage` on every change:
+- **Key**: `crm_pdf_edit_{propertyId}`
+- **Saved data**: title, bed/bath/size, price, features (text + flags), main image, gallery images (all base64)
+- **Auto-save triggers**: image upload, feature add/move/hide/edit/delete, gallery add/move/hide/delete, text changes (debounced 800ms), Done Editing
+- **Restore**: on page reload, if saved state is found (<24h old), a yellow banner appears with **[Restore]** / **[Discard]** buttons
+- **Clear**: state is discarded automatically after successful PDF download, or manually via Discard button
+- **Storage limit**: if `localStorage` quota (~5MB) is exceeded, images are stripped and only text/features are saved
+- **Image compression**: images are compressed client-side (max 1920px, JPEG 85%) before storage or transmission, reducing payload size by 5-10x
 
 ## Important conventions
 
