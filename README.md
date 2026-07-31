@@ -68,7 +68,7 @@ docker compose up -d
 
 The generated PDF has two content pages plus gallery/contact pages:
 - **Page 1**: Hero image with property title overlay
-- **Page 2**: Split layout — left section shows Property Details (bedroom, bathroom, size icons with sqft for numeric values, features list, price), right section shows main image. Images use `object-fit: contain` so the full image is always visible (no cropping)
+- **Page 2**: Split layout — left section shows Property Details (bedroom, bathroom, size icons with sqft for numeric values, features list, price), right section shows main image. Images use `object-fit: cover` to fill the panel
 
 ## Performance
 
