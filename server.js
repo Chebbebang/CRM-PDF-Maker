@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import compression from 'compression';
 import axios from 'axios';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -20,6 +21,8 @@ const FONT_LOAD_DELAY = 1000;
 const RATE_LIMIT_MAX = 30;
 const MAX_BODY_SIZE = '500mb';
 const PRICE_SEPARATOR = '|';
+const USERS_CACHE_TTL = 60 * 60 * 1000;
+const BATCH_CMD_LIMIT = 50;
 const DEFAULT_FEATURES = [
   'Balcony', 'Barbecue Area', 'Built In Wardrobes', 'Central Ac',
   'Covered Parking', 'Shared Pool', 'Pets Allowed', 'Security',
@@ -28,17 +31,31 @@ const DEFAULT_FEATURES = [
 ];
 
 let usersCache = null;
+let usersCacheTime = 0;
 
 async function getUsers() {
-  if (usersCache) return usersCache;
-  const res = await axios.post(`${API_URL}user.get`, {}, { timeout: API_TIMEOUT });
-  const map = {};
-  for (const u of res.data.result || []) {
-    const name = `${u.NAME || ''} ${u.LAST_NAME || ''}`.trim();
-    if (name) map[u.ID] = name;
+  if (usersCache && (Date.now() - usersCacheTime) < USERS_CACHE_TTL) return usersCache;
+  try {
+    const map = {};
+    let start = 0;
+    for (;;) {
+      const res = await axios.post(`${API_URL}user.get`, { start, filter: { ACTIVE: true } }, { timeout: API_TIMEOUT });
+      const users = res.data?.result || [];
+      for (const u of users) {
+        const name = `${u.NAME || ''} ${u.LAST_NAME || ''}`.trim();
+        if (name) map[u.ID] = name;
+      }
+      if (users.length < 50) break;
+      start += 50;
+    }
+    usersCache = map;
+    usersCacheTime = Date.now();
+    return map;
+  } catch (e) {
+    console.error('Failed to fetch users:', e.message);
+    if (!usersCache) usersCache = {};
+    return usersCache;
   }
-  usersCache = map;
-  return map;
 }
 
 async function resolveUserName(userId) {
@@ -100,24 +117,15 @@ async function resolveParentEntity(entityTypeId, ids) {
   return ids.map(id => parentEntityCache[cacheKey][id] || '');
 }
 
-let listingsCache = null;
-let listingsCacheTime = 0;
-const LISTINGS_CACHE_TTL = 60000;
+const LISTING_SELECT_FIELDS = [
+  'id', 'title', 'categoryId', 'assignedById', 'createdTime',
+  'ufCrm9_1755521860', 'ufCrm9_1755522258', 'ufCrm9_1739781164039',
+  'ufCrm9_1739875470040', 'ufCrm10_1725972362', 'ufCrm10_1725613911',
+  'ufCrm6_1724863930215', 'ufCrm9_1774514481', 'ufCrm9_1775474470',
+  'parentId1052', 'parentId1056', 'ufCrm10_1725613799',
+];
 
-async function fetchBxPage(start = 0) {
-  const res = await axios.post(`${API_URL}crm.item.list?entityTypeId=${ENTITY_TYPE_ID}&start=${start}`, {
-    select: [
-      'id', 'title', 'categoryId', 'assignedById', 'createdTime',
-      'ufCrm9_1755521860', 'ufCrm9_1755522258', 'ufCrm9_1739781164039',
-      'ufCrm9_1739875470040', 'ufCrm10_1725972362', 'ufCrm10_1725613911',
-      'ufCrm6_1724863930215', 'ufCrm9_1774514481', 'ufCrm9_1775474470',
-      'parentId1052', 'parentId1056', 'ufCrm10_1725613799',
-    ],
-    order: { id: 'DESC' },
-  }, { timeout: API_LONG_TIMEOUT });
-
-  const items = res.data?.result?.items || [];
-
+async function enrichItems(items) {
   const uniqueUserIds = [...new Set(items.map(i => i.assignedById).filter(Boolean))];
   const uniqueCommunityIds = [...new Set(items.map(i => i.parentId1052).filter(Boolean))];
   const uniqueSubcommunityIds = [...new Set(items.map(i => i.parentId1056).filter(Boolean))];
@@ -125,9 +133,7 @@ async function fetchBxPage(start = 0) {
   await Promise.all([
     (async () => {
       const users = await getUsers();
-      for (const uid of uniqueUserIds) {
-        if (!users[uid]) await resolveUserName(uid);
-      }
+      await Promise.all(uniqueUserIds.filter(uid => !users[uid]).map(uid => resolveUserName(uid)));
     })(),
     resolveParentEntity(1052, uniqueCommunityIds),
     resolveParentEntity(1056, uniqueSubcommunityIds),
@@ -154,22 +160,92 @@ async function fetchBxPage(start = 0) {
   }));
 }
 
+function buildListCmd(start) {
+  const params = [`entityTypeId=${ENTITY_TYPE_ID}`, `start=${start}`];
+  for (const field of LISTING_SELECT_FIELDS) params.push(`select[]=${field}`);
+  params.push('order[id]=DESC');
+  return `crm.item.list?${params.join('&')}`;
+}
+
+async function fetchAllPagesBatch() {
+  const allItems = [];
+  let batchStart = 0;
+  for (;;) {
+    const cmd = {};
+    for (let i = 0; i < BATCH_CMD_LIMIT; i++) cmd[i] = buildListCmd(batchStart + i * PDF_PAGE_SIZE);
+    const res = await axios.post(`${API_URL}batch`, { halt: 0, cmd }, { timeout: API_LONG_TIMEOUT });
+    const result = res.data?.result;
+    if (!result) throw new Error('Empty batch response');
+    if (result.result_error && Object.keys(result.result_error).length > 0) {
+      throw new Error('Batch commands failed');
+    }
+    const pages = result.result || {};
+    let done = false;
+    for (let i = 0; i < BATCH_CMD_LIMIT; i++) {
+      const entry = pages[i];
+      const page = (entry && entry.items) || (entry && entry.result && entry.result.items) || [];
+      allItems.push(...page);
+      if (page.length < PDF_PAGE_SIZE) { done = true; break; }
+    }
+    if (done) break;
+    batchStart += BATCH_CMD_LIMIT * PDF_PAGE_SIZE;
+  }
+  return allItems;
+}
+
+async function fetchAllPagesSequential() {
+  let allItems = [];
+  let start = 0;
+  for (;;) {
+    const items = await fetchRawPage(start);
+    allItems = allItems.concat(items);
+    if (items.length < PDF_PAGE_SIZE) break;
+    start += PDF_PAGE_SIZE;
+  }
+  return allItems;
+}
+
+async function fetchRawPage(start = 0) {
+  const res = await axios.post(`${API_URL}crm.item.list?entityTypeId=${ENTITY_TYPE_ID}&start=${start}`, {
+    select: LISTING_SELECT_FIELDS,
+    order: { id: 'DESC' },
+  }, { timeout: API_LONG_TIMEOUT });
+  return res.data?.result?.items || [];
+}
+
+let listingsCache = null;
+let listingsCacheTime = 0;
+let listingsRefreshPromise = null;
+const LISTINGS_CACHE_TTL = 10 * 60 * 1000;
+
+async function refreshListings() {
+  if (listingsRefreshPromise) return listingsRefreshPromise;
+  listingsRefreshPromise = (async () => {
+    let rawItems;
+    try {
+      rawItems = await fetchAllPagesBatch();
+    } catch (batchErr) {
+      console.error('Batch listings fetch failed, falling back to sequential:', batchErr.message);
+      rawItems = await fetchAllPagesSequential();
+    }
+    const enriched = await enrichItems(rawItems);
+    listingsCache = enriched;
+    listingsCacheTime = Date.now();
+    return enriched;
+  })().finally(() => { listingsRefreshPromise = null; });
+  return listingsRefreshPromise;
+}
+
 async function fetchAllItems() {
   const now = Date.now();
   if (listingsCache && (now - listingsCacheTime) < LISTINGS_CACHE_TTL) {
     return listingsCache;
   }
-  let allItems = [];
-  let start = 0;
-  for (;;) {
-    const items = await fetchBxPage(start);
-    allItems = allItems.concat(items);
-    if (items.length < PDF_PAGE_SIZE) break;
-    start += PDF_PAGE_SIZE;
+  if (listingsCache) {
+    refreshListings().catch(err => console.error('Background listings refresh failed:', err.message));
+    return listingsCache;
   }
-  listingsCache = allItems;
-  listingsCacheTime = now;
-  return allItems;
+  return refreshListings();
 }
 
 const app = express();
@@ -195,6 +271,7 @@ app.use(helmet({
   },
 }));
 
+app.use(compression());
 app.use(express.json({ limit: MAX_BODY_SIZE }));
 
 const apiLimiter = rateLimit({
@@ -254,7 +331,14 @@ async function generatePdfBuffer(html) {
   const page = await br.newPage();
   await page.setViewport({ width: 1123, height: 794 });
   await page.setContent(html, { waitUntil: 'load', timeout: API_LONG_TIMEOUT });
-  await new Promise(r => setTimeout(r, FONT_LOAD_DELAY));
+  try {
+    await Promise.race([
+      page.evaluate(() => document.fonts.ready.then(() => true)),
+      new Promise(r => setTimeout(r, FONT_LOAD_DELAY)),
+    ]);
+  } catch (e) {
+    console.error('Font readiness check failed:', e.message);
+  }
 
   const pdfBuffer = await page.pdf({
     format: 'A4',

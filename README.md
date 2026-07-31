@@ -27,20 +27,20 @@ PORT=3008
 |--------|-------|-------------|
 | GET | `/` | Property listing with filters, pagination |
 | GET | `/property/:id` | Detail page with inline editing + Save as PDF |
-| GET | `/api/listings` | JSON of all Bitrix24 items (paginated) |
+| GET | `/api/listings` | JSON of all Bitrix24 items (fetched via single batch, cached 10 min) |
 | GET | `/api/pdf/:id` | Fetch from BX24, generate PDF via Puppeteer |
 | POST | `/api/pdf` | Accept client-side edits, generate PDF via Puppeteer |
 | GET | `/api/config` | Returns Bitrix24 domain |
+| GET | `/asset/*` | Static images (hero backgrounds, icons, logo) |
 
 ## Detail Page
 
 - Click **Edit** to toggle inline editing (title, bedroom/bathroom/size numbers, price, features list, image upload, gallery)
 - Features limited to **20 total** (14 defaults + 6 custom). Add button disables at limit
 - Left section scrollable in edit mode when content overflows
-- Gallery: upload, reorder (drag + ◀▶), hide/show, delete, fit/cover per-image toggle
-- **Batch selection**: select multiple gallery images via checkbox or Ctrl+click for bulk hide/show, delete, fit mode
-- **Session persistence**: all edits auto-save. Refresh the page and click **Restore** on the banner to pick up where you left off. Images stored in IndexedDB if localStorage quota is exceeded. Cleared on successful PDF download.
-- **Image compression**: images are compressed client-side (max 1600px, 75% JPEG) before upload to reduce payload size
+- Gallery: upload, reorder (drag + ◀▶), hide/show, delete
+- **Session persistence**: all edits auto-save to `localStorage`. Refresh the page and click **Restore** on the banner to pick up where you left off. Cleared on successful PDF download.
+- **Image compression**: images are compressed client-side (max 1600px, 75% JPEG) before storage or transmission, reducing payload size by 5-10x
 - Click **Save as PDF** to generate and download the PDF via Puppeteer
 
 ## Filters
@@ -70,8 +70,17 @@ The generated PDF has two content pages plus gallery/contact pages:
 - **Page 1**: Hero image with property title overlay
 - **Page 2**: Split layout — left section shows Property Details (bedroom, bathroom, size icons with sqft for numeric values, features list, price), right section shows main image. Images use `object-fit: cover` to fill the panel
 
+## Performance
+
+- **Single batch fetch**: all `crm.item.list` pages are fetched in one Bitrix24 `batch` call (up to 50 commands, `halt: 0`), with a sequential fallback if batch fails
+- **Caching**: listings cached 10 minutes with **stale-while-revalidate** — expired cache is served instantly while a background refresh rebuilds it; user names cached 1 hour (paginated `user.get`, active users only)
+- **Enrichment in parallel**: user, community, and subcommunity resolution runs concurrently and only once per refresh
+- **gzip compression**: all API responses compressed via `compression` middleware
+- **Fast PDF font loading**: waits on `document.fonts.ready` (with a timeout fallback) instead of a fixed sleep, saving ~0.7s per PDF
+
 ## Tech
 
 - Express 5 + Puppeteer
-- Bitrix24 REST API (`crm.item.list`, `crm.item.get`)
+- Bitrix24 REST API (`crm.item.list`, `crm.item.get`, `batch`, `user.get`)
 - React 18 via CDN (frontend listing page)
+- gzip compression, helmet security headers, rate limiting (30 req/min)

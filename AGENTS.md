@@ -15,7 +15,7 @@ Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/` | Listing UI (`index.html`) — React 18 via esm.sh CDN, filters, pagination, "PDF" button opens `/property/:id` |
+| GET | `/` | Listing UI (`index.html`) — React 18 via unpkg.com CDN, filters, pagination, "PDF" button opens `/property/:id` |
 | GET | `/api/listings` | Fetch all items from Bitrix24 (`crm.item.list`, entityTypeId=1032), returns JSON |
 | GET | `/api/pdf/:id` | Fetch from BX24, generate PDF via Puppeteer, download |
 | POST | `/api/pdf` | Accept JSON with client-side edits, generate PDF via Puppeteer, download |
@@ -25,11 +25,11 @@ Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
 
 ## Architecture
 
-Single-file Express app (`server.js` — ~1390 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
+Single-file Express app (`server.js` — ~1460 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
 - **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
 
-`index.html` (listing) uses **React 18 via `https://esm.sh/react@18`** — no bundler, no npm frontend build.
+`index.html` (listing) uses **React 18 via `https://unpkg.com/react@18`** — no bundler, no npm frontend build.
 
 `/api/*` routes have rate limiting: 30 req/min. `express.json({ limit: '500mb' })` configured for large base64 image payloads (increased from 50mb in v1.3.0).
 
@@ -37,20 +37,23 @@ Single-file Express app (`server.js` — ~1390 lines). Uses **Express 5** (`expr
 
 ## Bitrix24 integration
 
-- Entity type ID `1032` (property custom item). Field IDs hardcoded in `fetchBxPage` + `/property/:id` handler
+- Entity type ID `1032` (property custom item). Field IDs in `LISTING_SELECT_FIELDS` (used by both `buildListCmd` and `fetchRawPage`) + `/property/:id` handler
 - Price format: `AMOUNT|CURRENCY` pipe-separated string (constant `PRICE_SEPARATOR`)
 - Property type, bedroom, sale/rent mappings are hardcoded lookup objects
 - User names fetched from `user.get` and cached in-memory; missing users resolved individually via `resolveUserName`
 - Community and subcommunity resolved from parent entities (`parentId1052`, `parentId1056`) via `resolveParentEntity` — uses batched `crm.item.list` (filter by ID) instead of individual `crm.item.get` calls, improving listing load speed
-- Listings cached in-memory for 60s (`LISTINGS_CACHE_TTL`) to avoid re-fetching on every page load
-- User, community, and subcommunity resolution run in parallel via `Promise.all` in `fetchBxPage`
+- Listings cached in-memory for 10 min (`LISTINGS_CACHE_TTL`) with **stale-while-revalidate**: expired cache is returned immediately while a single background refresh (`listingsRefreshPromise` guards concurrency) rebuilds it
+- All `crm.item.list` pages fetched in **one `batch` call** (`fetchAllPagesBatch`, up to 50 commands, `halt: 0`), with sequential fallback (`fetchAllPagesSequential` → `fetchRawPage`) if batch fails
+- Raw items enriched once via `enrichItems` — user, community, and subcommunity resolution run in parallel via `Promise.all` (user resolution loop is also parallelized)
+- `getUsers()` paginates `user.get` 50/page with `filter: { ACTIVE: true }`, cached 1 hour (`USERS_CACHE_TTL`), never throws (falls back to `{}` on failure)
 - Constants extracted to top of file (`ENTITY_TYPE_ID`, `CATEGORY_RENT`, `PDF_PAGE_SIZE`, `API_TIMEOUT`, `API_LONG_TIMEOUT`, `MAX_BODY_SIZE`, `DEFAULT_FEATURES`, etc.)
 
 ## PDF generation
 
 - Puppeteer singleton, lazily launched, reused. `browser.on('disconnected')` nulls reference
 - PDF generation extracted to reusable `generatePdfBuffer(html)` helper — used by both `GET /api/pdf/:id` and `POST /api/pdf`
-- Options: A4 landscape, `printBackground: true`, zero margins, 1s font-load delay (constant `FONT_LOAD_DELAY`)
+- Options: A4 landscape, `printBackground: true`, zero margins; waits for `document.fonts.ready` (raced against `FONT_LOAD_DELAY` fallback timeout) instead of a fixed sleep
+- Responses compressed via `compression` middleware (enabled after `helmet`)
 - Default features array is a module-level constant (`DEFAULT_FEATURES`, 14 items): Balcony, Barbecue Area, Built In Wardrobes, Central Ac, Covered Parking, Shared Pool, Pets Allowed, Security, Shared Spa, Shared Gym, Childrens Play Area, Lobby In Building, Childrens Pool, View Of Landmark. Prefixed `isDefault: true` — can only be hidden, not deleted
 - Features capped at **20 total** (14 defaults + 6 custom max). Add button disables at limit
 - Left section scrollable in edit mode (`.edit-mode .left__two { overflow-y: auto }`)
@@ -90,8 +93,8 @@ The property editor auto-saves all edits on every change:
 - **Auto-save triggers**: image upload, feature add/move/hide/edit/delete, gallery add/move/hide/delete, fit toggle, text changes (debounced 800ms), Done Editing
 - **Restore**: on page reload, if saved state is found (<24h old), a banner appears with **[Restore]** / **[Discard]** buttons. Hidden on mobile.
 - **Clear**: state is discarded automatically after successful PDF download, or manually via Discard button
-- **Storage fallback**: if `localStorage` quota (~5MB) is exceeded, images are stored in **IndexedDB** (much larger quota). Metadata stays in localStorage with a reference flag. On restore, images are loaded back from IndexedDB.
-- **Image compression**: images are compressed client-side (max 1600px, JPEG 75%) before storage or transmission, reducing payload size
+- **Storage limit**: if `localStorage` quota (~5MB) is exceeded, images are stripped and only text/features are saved
+- **Image compression**: images are compressed client-side (max 1600px, JPEG 75%) before storage or transmission, reducing payload size by 5-10x
 
 ## Important conventions
 
