@@ -20,14 +20,23 @@ Also runnable via PM2: `ecosystem.config.js` at root (fork mode, 1 instance).
 | GET | `/api/pdf/:id` | Fetch from BX24, generate PDF via Puppeteer, download |
 | POST | `/api/pdf` | Accept JSON with client-side edits, generate PDF via Puppeteer, download |
 | GET | `/property/:id` | Edit/preview page with inline editing, gallery, feature management |
+| GET | `/pdf/new?type=sale\|rent` | Blank editor for "Create PDF from Scratch" — no Bitrix24 call; price label from `type` query param |
 | GET | `/api/config` | Returns Bitrix domain from `API_URL_ENDPOINT` |
 | GET | `/asset/*` | Static images (hero backgrounds, icons, logo) |
 
 ## Architecture
 
 Single-file Express app (`server.js` — ~1460 lines). Uses **Express 5** (`express ^5.2.1`). Two templates embedded as string constants:
-- **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` (vanilla JS, uses Montserrat from Google Fonts)
+- **`DETAIL_TEMPLATE`** — edit/preview page served at `/property/:id` and `/pdf/new` (vanilla JS, uses Montserrat from Google Fonts)
 - **`PDF_TEMPLATE`** — Puppeteer-rendered PDF output (plain HTML+CSS, `<base>` tag injected at runtime)
+
+## Create PDF from Scratch
+
+- **`GET /pdf/new?type=sale|rent`** serves `DETAIL_TEMPLATE` with blank data and **no Bitrix24 call** — works while the CRM API is down
+- Price label: `type=rent` → `RENTAL PRICE:`, else `SELLING PRICE:` (replaces `__PRICE_LABEL__`); `saleOrRent` defaults to `'Sale'` in `POST /api/pdf` when absent
+- `__ITEM_ID__` is replaced with the string `'new'` (**quoted** — the unquoted form is a JS syntax error since `new` is a reserved word); save/restore key becomes `crm_pdf_edit_new`
+- Fields start blank; title input gets placeholder `Write the title here` when `itemId === 'new'` (see `.edit-title-input::placeholder` style)
+- Triggered from the **+ New PDF** header button on `index.html` (modal with For Sale / For Rent, reuses `filter-modal-overlay`). Header buttons sit in a flex wrapper with `gap: 8px` so the mobile `margin-left: auto !important` rule doesn't collapse spacing
 
 `index.html` (listing) uses **React 18 via `https://unpkg.com/react@18`** — no bundler, no npm frontend build.
 

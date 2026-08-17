@@ -27,11 +27,21 @@ PORT=3008
 |--------|-------|-------------|
 | GET | `/` | Property listing with filters, pagination |
 | GET | `/property/:id` | Detail page with inline editing + Save as PDF |
+| GET | `/pdf/new?type=sale\|rent` | Blank property editor (no Bitrix24 data) with price label set by type |
 | GET | `/api/listings` | JSON of all Bitrix24 items (fetched via single batch, cached 10 min) |
 | GET | `/api/pdf/:id` | Fetch from BX24, generate PDF via Puppeteer |
 | POST | `/api/pdf` | Accept client-side edits, generate PDF via Puppeteer |
 | GET | `/api/config` | Returns Bitrix24 domain |
 | GET | `/asset/*` | Static images (hero backgrounds, icons, logo) |
+
+## Create PDF from Scratch
+
+The **+ New PDF** button in the header opens a modal asking whether the listing is **For Sale** or **For Rent**, then opens a blank property editor (`/pdf/new?type=sale|rent`) with no Bitrix24 dependency — useful for off-CRM properties and works even if the Bitrix24 API is unavailable.
+
+- Price label follows the choice: `SELLING PRICE:` for sale, `RENTAL PRICE:` for rent
+- All fields start blank (title shows a "Write the title here" placeholder in edit mode) with the 14 default features preloaded
+- Auto-save/restore uses the fixed key `crm_pdf_edit_new`
+- Same editing and Save as PDF flow as `/property/:id`
 
 ## Detail Page
 
