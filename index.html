@@ -363,6 +363,7 @@ function App() {
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showFaqModal, setShowFaqModal] = useState(false);
   const [openFaq, setOpenFaq] = useState(null);
+  const [showNewPdfModal, setShowNewPdfModal] = useState(false);
 
   useEffect(() => {
     fetch('/api/listings')
@@ -457,9 +458,58 @@ function App() {
       fontSize: '13px',
       fontWeight: 500,
       cursor: 'pointer',
-      marginLeft: '12px',
     },
   }, '\u25B6 How to Use');
+
+  const newPdfBtn = h('button', {
+    onClick: () => setShowNewPdfModal(true),
+    style: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '6px',
+      padding: '8px 16px',
+      background: '#c0392b',
+      color: '#fff',
+      border: 'none',
+      borderRadius: '6px',
+      fontSize: '13px',
+      fontWeight: 500,
+      cursor: 'pointer',
+    },
+  }, '\u002B New PDF');
+
+  const newPdfModal = h('div', {
+    className: 'filter-modal-overlay' + (showNewPdfModal ? ' open' : ''),
+    onClick: (e) => { if (e.target === e.currentTarget) setShowNewPdfModal(false); },
+  },
+    h('div', { className: 'filter-modal', style: { borderRadius: '16px', maxWidth: '420px', margin: '0 auto', alignSelf: 'center' } },
+      h('div', { className: 'filter-modal-header' },
+        h('span', { style: { fontSize: '18px' } }, 'Create PDF from Scratch'),
+        h('button', { className: 'filter-modal-close', onClick: () => setShowNewPdfModal(false) }, '\u2715'),
+      ),
+      h('div', { style: { padding: '12px 0', fontSize: '13px', color: '#555' } },
+        'This will open a blank property editor. Choose the listing type for the correct price label:',
+      ),
+      h('div', { style: { display: 'flex', gap: '10px', paddingBottom: '4px' } },
+        h('button', {
+          onClick: () => window.open('/pdf/new?type=sale', '_blank'),
+          style: {
+            flex: '1', padding: '14px', background: '#1a1a2e', color: '#fff',
+            border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 600,
+            cursor: 'pointer',
+          },
+        }, 'For Sale'),
+        h('button', {
+          onClick: () => window.open('/pdf/new?type=rent', '_blank'),
+          style: {
+            flex: '1', padding: '14px', background: '#c0392b', color: '#fff',
+            border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 600,
+            cursor: 'pointer',
+          },
+        }, 'For Rent'),
+      ),
+    ),
+  );
 
   const faqModal = h('div', {
     className: 'filter-modal-overlay' + (showFaqModal ? ' open' : ''),
@@ -631,7 +681,10 @@ function App() {
   return h('div', null,
     h('div', { className: 'header' },
       h('h1', null, 'CRM Property Inventory'),
-      tutorialBtn,
+      h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' } },
+        newPdfBtn,
+        tutorialBtn,
+      ),
     ),
     h('div', { className: 'table-wrap' },
       filterToggleBtn,
@@ -683,6 +736,7 @@ function App() {
     ),
     filterModal,
     faqModal,
+    newPdfModal,
   );
 }
 

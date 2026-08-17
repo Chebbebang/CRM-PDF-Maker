@@ -461,6 +461,26 @@ app.post('/api/pdf', async (req, res) => {
   }
 });
 
+app.get('/pdf/new', (req, res) => {
+  const type = req.query.type === 'rent' ? 'Rent' : 'Sale';
+  const priceLabel = type === 'Rent' ? 'RENTAL PRICE:' : 'SELLING PRICE:';
+  const featuresWithDefault = DEFAULT_FEATURES.map(f => ({ text: f, hidden: false, isDefault: true }));
+
+  let html = DETAIL_TEMPLATE;
+  html = html.replace('__TITLE__', '');
+  html = html.replace('__BEDROOM_NUM__', '');
+  html = html.replace('__BATHROOM_NUM__', '');
+  html = html.replace('__SIZE_NUM__', '');
+  html = html.replace('__FEATURES_JSON__', JSON.stringify(featuresWithDefault));
+  html = html.replace('__PRICE_LABEL__', priceLabel);
+  html = html.replace('__PRICE_DISPLAY__', '');
+  html = html.replace('__ITEM_ID__', "'new'");
+  html = html.replace('__GALLERY_JSON__', '[]');
+  html = html.replace('<head>', `<head><base href="http://localhost:${PORT}">`);
+
+  res.send(html);
+});
+
 app.get('/property/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!id || id < 1) return res.status(400).send('Invalid item ID.');
@@ -531,6 +551,7 @@ html, body { font-family: 'Montserrat', Arial, sans-serif; background: #e5e5e5; 
 .edit-input:focus { border-color: #27ae60; border-style: solid; }
 .edit-title-input { width: 90%; max-width: 90%; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed rgba(255,255,255,0.4); padding: 8px 14px; border-radius: 4px; font-size: 14pt; font-weight: 300; background: rgba(0,0,0,0.5); outline: none; text-align: center; color: #fff; letter-spacing: 4px; text-transform: uppercase; }
 .edit-title-input:focus { border-color: #27ae60; border-style: solid; background: rgba(0,0,0,0.7); }
+.edit-title-input::placeholder { color: rgba(255,255,255,0.45); font-weight: 300; opacity: 1; }
 .edit-full-input { width: 100%; min-width: 200px; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: 13px; background: rgba(255,255,255,0.9); outline: none; }
 .edit-full-input:focus { border-color: #27ae60; border-style: solid; }
 .edit-input-num { width: 60px; font-family: 'Montserrat', Arial, sans-serif; border: 1px dashed #aaa; padding: 4px 8px; border-radius: 4px; font-size: 15px; font-weight: 300; background: rgba(255,255,255,0.9); outline: none; }
@@ -1055,6 +1076,7 @@ function toggleEdit() {
     var titleInp = document.createElement('textarea');
     titleInp.className = 'edit-title-input';
     titleInp.id = 'titleInput';
+    titleInp.placeholder = itemId === 'new' ? 'Write the title here' : '';
     titleInp.value = titleEl.textContent.trim();
     titleInp.oninput = debounceSave;
     titleEl.textContent = '';
